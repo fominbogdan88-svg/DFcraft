@@ -1,0 +1,170 @@
+{
+  "spotify_1": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_1",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_2": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_2",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_3": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_3",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_4": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_4",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_5": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_5",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_6": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_6",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_7": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_7",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_8": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_8",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_9": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_9",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_10": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_10",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_lipstick": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/lipstick",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_11": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_11",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_12": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_12",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_13": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_13",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_14": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_14",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_15": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_15",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_16": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_16",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_17": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_17",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_18": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_18",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_19": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_19",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_20": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_20",
+        "stream": true
+      }
+    ]
+  }
+}

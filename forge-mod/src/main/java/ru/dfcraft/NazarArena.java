@@ -47,8 +47,8 @@ public final class NazarArena {
     static void offer(ServerPlayer p) {
         CompoundTag s = DFcraft.state(p);
         if (GreyWorld.inside(p) || inside(p) || s.getBoolean("nazarActive")) { say(p, "Встреча сейчас недоступна."); return; }
-        if (s.getInt("addiction") < 70) { say(p, "◼ ОКТОПУС: пока у нас нет для вас особого предложения."); return; }
-        p.sendSystemMessage(Component.literal("◼ ОКТОПУС: посетить закрытый офис? ").append(Component.literal("[Начать встречу]")
+        if (s.getInt("addiction") < 70) { say(p, "◼ OCTOPUS: пока у нас нет для вас особого предложения."); return; }
+        p.sendSystemMessage(Component.literal("◼ OCTOPUS: посетить закрытый офис? ").append(Component.literal("[Начать встречу]")
             .withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/nazar start")))));
     }
     private static void build(ServerLevel level, UUID host) {
@@ -74,10 +74,10 @@ public final class NazarArena {
             s.putBoolean("nazarActive", false);
             return false;
         }
-        say(p, "Вы в офисе ОКТОПУСА. Во второй фазе отключите три экрана, в третьей — центральный.");
+        say(p, "Вы в офисе OCTOPUS. Во второй фазе отключите три экрана, в третьей — центральный.");
         return true;
     }
-    private static int start(ServerPlayer p) {
+    static int start(ServerPlayer p) {
         CompoundTag s = DFcraft.state(p);
         if (GreyWorld.inside(p) || inside(p) || s.getBoolean("nazarActive") || s.getInt("addiction") < 70) return 0;
         ServerLevel arena = p.getServer().getLevel(DIMENSION);
@@ -95,17 +95,19 @@ public final class NazarArena {
         if (!rememberAndMove(p,arena,host,n.getUUID())) { n.discard(); return 0; }
         for (ServerPlayer other : p.getServer().getPlayerList().getPlayers()) {
             if (other == p) continue;
-            other.sendSystemMessage(Component.literal(p.getGameProfile().getName()+" приглашает в бой с Назаром. ")
-                .append(Component.literal("[Присоединиться]").withStyle(style -> style.withClickEvent(
-                    new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/nazar join "+p.getGameProfile().getName())))));
+            other.sendSystemMessage(Component.literal(p.getGameProfile().getName()+" приглашает в бой с Назаром. Откройте телефон → Встреча с Назаром и введите ник пригласившего."));
         }
         return 1;
     }
-    private static int join(ServerPlayer p, ServerPlayer host) {
-        if (p == host || GreyWorld.inside(p) || inside(p) || DFcraft.state(p).getBoolean("nazarActive")) return 0;
+    static int join(ServerPlayer p, ServerPlayer host) {
+        if (p == host || GreyWorld.inside(p) || inside(p) || DFcraft.state(p).getBoolean("nazarActive")) {
+            say(p, "Нельзя присоединиться к этой встрече сейчас."); return 0;
+        }
         CompoundTag h = DFcraft.state(host);
         ServerLevel arena = p.getServer().getLevel(DIMENSION);
-        if (arena == null || !h.getBoolean("nazarActive") || !inside(host) || !h.hasUUID("nazarHost")) return 0;
+        if (arena == null || !h.getBoolean("nazarActive") || !inside(host) || !h.hasUUID("nazarHost")) {
+            say(p, "У этого игрока нет активной встречи с Назаром."); return 0;
+        }
         NazarEntity n = boss(arena,h);
         if (n == null) { say(p, "Встреча уже завершилась."); return 0; }
         return rememberAndMove(p,arena,h.getUUID("nazarHost"),n.getUUID()) ? 1 : 0;
@@ -128,7 +130,7 @@ public final class NazarArena {
             s.putBoolean("nazarBadgeGranted",true);
             var badge = DFcraft.NAZAR_BADGE.get().getDefaultInstance();
             if (!p.getInventory().add(badge)) p.drop(badge,false);
-            say(p,"Назар побеждён. Значок ОКТОПУСА — ваш.");
+            say(p,"Назар побеждён. Значок OCTOPUS — ваш.");
         } else if (!victory) say(p,"Встреча закончена. Вы вернулись обратно.");
         return true;
     }

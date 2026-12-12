@@ -1,41 +1,232 @@
 package ru.dfcraft.client;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import ru.dfcraft.PhoneNetwork;
 
-/** Client-only launcher; app results and all rewards remain server-authoritative. */
+/** Phone UI; the server decides every result and sends the displayed state. */
 public final class PhoneScreen extends Screen {
+    private String page = "home";
+    private EditBox input;
+    private boolean spotifyMissing;
+    private Button spotifyToggle;
     private PhoneScreen() { super(Component.literal("Телефон")); }
-    public static void open() { Minecraft.getInstance().setScreen(new PhoneScreen()); }
-
+    public static void open() {
+        PhoneNetwork.send("sync", "");
+        Minecraft.getInstance().setScreen(new PhoneScreen());
+    }
+    private void go(String next) { page = next; rebuildWidgets(); }
+    private void send(String action) { PhoneNetwork.send(action, ""); }
+    /** Text remains a real accessible widget; only its visual skin is custom. */
+    private static final class NeonButton extends Button {
+        private final int accent;
+        private final ResourceLocation icon;
+        NeonButton(String text, int x, int y, int width, int accent, Runnable action) {
+            super(x, y, width, 20, Component.literal(text).withStyle(ChatFormatting.BOLD), b -> action.run(), DEFAULT_NARRATION);
+            this.accent = accent;
+            String iconName = switch (text) {
+                case "TikTok" -> "tiktok";
+                case "YouTube" -> "youtube";
+                case "Telegram" -> "telegram";
+                case "Dota" -> "dota2";
+                case "18+" -> "adult";
+                case "Плюшки" -> "perks";
+                case "OCTOPUS" -> "octopus";
+                case "Spotify" -> "spotify";
+                default -> null;
+            };
+            this.icon = iconName == null ? null : ResourceLocation.fromNamespaceAndPath("dfcraft", "textures/gui/apps/" + iconName + ".png");
+        }
+        @Override protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
+            int x = getX(), y = getY(), w = getWidth();
+            boolean focused = isHoveredOrFocused();
+            int edge = focused ? 0xffffffff : accent;
+            g.fill(x, y, x+w, y+20, edge);
+            g.fill(x+1, y+1, x+w-1, y+19, focused ? 0xff373156 : 0xff191c36);
+            g.fill(x+1, y+1, x+4, y+19, accent);
+            if (icon != null) g.blit(icon, x+6, y+2, 0, 0, 16, 16, 16, 16);
+            g.drawCenteredString(Minecraft.getInstance().font, getMessage(), x+w/2+(icon != null ? 9 : 1), y+6, active ? 0xffffffff : 0xff777888);
+        }
+    }
+    private Button button(String label, int x, int y, int w, Runnable action) {
+        int accent = switch (label) {
+            case "TikTok", "18+", "Атака" -> 0xffff579f;
+            case "YouTube", "Dota", "Меч" -> 0xffff735f;
+            case "Telegram", "Защита", "Кирка" -> 0xff36d7f4;
+            case "Плюшки", "Топор", "Лопата" -> 0xffbb78ff;
+            case "Spotify", "Включить", "Выключить" -> 0xff1ed760;
+            case "OCTOPUS", "Быстрый заряд", "Магазин сахарочка", "Заказать" -> 0xff38e7bd;
+            default -> 0xff7187fa;
+        };
+        return addRenderableWidget(new NeonButton(label, x, y, w, accent, action));
+    }
     @Override protected void init() {
-        int x = width / 2, y = height / 2 - 72;
-        add("TikTok", "tiktok", x - 90, y, 86);
-        add("YouTube", "youtube", x + 4, y, 86);
-        add("Telegram", "telegram", x - 90, y + 24, 86);
-        add("18+", "adult", x + 4, y + 24, 86);
-        add("Dota", "dota", x - 90, y + 48, 86);
-        add("Пауза", "rest", x + 4, y + 48, 86);
-        add("Набор заряда", "surge", x - 90, y + 72, 180);
-        add("Встреча с Назаром", "nazar", x - 90, y + 96, 180);
+        int x = width / 2 - 100, y = height / 2 - 100;
+        input = null;
+        spotifyToggle = null;
+        if (page.equals("home")) {
+            button("TikTok", x+10,y+32,87, () -> { send("tiktok"); go("app"); });
+            button("YouTube", x+103,y+32,87, () -> { send("youtube"); go("app"); });
+            button("Telegram", x+10,y+57,87, () -> { send("telegram"); go("chat"); });
+            button("18+", x+103,y+57,87, () -> { send("adult"); go("adult"); });
+            button("Dota", x+10,y+82,87, () -> { send("dota"); go("dota"); });
+            button("Плюшки", x+103,y+82,87, () -> go("perks"));
+            button("Spotify", x+10,y+107,87, () -> { spotifyMissing = false; go("spotify"); });
+            button("OCTOPUS", x+103,y+107,87, () -> { send("octopus"); go("octopus"); });
+            button("Встреча с Назаром", x+10,y+132,180, () -> go("nazar"));
+            var player = Minecraft.getInstance().player;
+            if (player != null && player.getGameProfile().getName().equals("wendis") &&
+                player.getUUID().toString().equals("ff3ada44-d065-39ef-b22b-bff5504b91e8"))
+                button("Управление", x+10,y+157,180, () -> go("admin"));
+        } else {
+            button("Назад", x+10,y+170,87, () -> { send("cancel"); go("home"); });
+            switch (page) {
+                case "admin" -> {
+                    button("Дофамин −10",x+10,y+46,87, () -> send("admin_dopamine_down"));
+                    button("Дофамин +10",x+103,y+46,87, () -> send("admin_dopamine_up"));
+                    button("Завис. −10",x+10,y+71,87, () -> send("admin_addiction_down"));
+                    button("Завис. +10",x+103,y+71,87, () -> send("admin_addiction_up"));
+                    button("Просмотры −10",x+10,y+96,87, () -> send("admin_views_down"));
+                    button("Просмотры +10",x+103,y+96,87, () -> send("admin_views_up"));
+                    button("Сбросить таймеры",x+10,y+126,180, () -> send("admin_reset"));
+                }
+                case "nazar" -> {
+                    button("Начать встречу", x+10,y+62,180, () -> { send("nazar_start"); onClose(); });
+                    input = new EditBox(font,x+10,y+104,120,20,Component.literal("Ник пригласившего"));
+                    input.setMaxLength(16); addRenderableWidget(input);
+                    button("Войти",x+135,y+104,55, () -> {
+                        if (input != null && !input.getValue().isBlank())
+                            PhoneNetwork.send("nazar_join", input.getValue().strip());
+                    });
+                }
+                case "spotify" -> {
+                    spotifyToggle = button("Включить",x+10,y+67,180, () -> {
+                        spotifyMissing = !SpotifyPlayer.available();
+                        if (!spotifyMissing) SpotifyPlayer.toggle();
+                    });
+                }
+                case "adult" -> {
+                    button("Да",x+10,y+92,87, () -> { send("yes"); go("app"); });
+                    button("Нет",x+103,y+92,87, () -> { send("no"); go("home"); });
+                }
+                case "dota" -> {
+                    button("Атака",x+10,y+92,87, () -> send("dota_attack"));
+                    button("Защита",x+103,y+92,87, () -> send("dota_defend"));
+                }
+                case "perks" -> {
+                    button("Кирка",x+10,y+62,87, () -> send("surge_pickaxe"));
+                    button("Топор",x+103,y+62,87, () -> send("surge_axe"));
+                    button("Лопата",x+10,y+87,87, () -> send("surge_shovel"));
+                    button("Меч",x+103,y+87,87, () -> send("surge_sword"));
+                }
+                case "octopus" -> {
+                    button("Заряд",x+10,y+107,87, () -> { send("octopus_charge"); go("app"); });
+                    button("Магазин",x+103,y+107,87, () -> { send("shop"); go("shop"); });
+                    input = new EditBox(font,x+10,y+140,120,20,Component.literal("Сообщение OCTOPUS"));
+                    input.setMaxLength(160); addRenderableWidget(input);
+                    button("→",x+135,y+140,55, () -> {
+                        if (input != null && !input.getValue().isBlank()) {
+                            PhoneNetwork.send("octo_message",input.getValue()); input.setValue("");
+                        }
+                    });
+                }
+                case "shop" -> {
+                    button("Искра · 1 алмаз",x+10,y+54,180, () -> { send("buy_spark"); go("order"); });
+                    button("Волна · 2 алмаза",x+10,y+79,180, () -> { send("buy_wave"); go("order"); });
+                    button("Чёрный · 4 алмаза",x+10,y+104,180, () -> { send("buy_black"); go("order"); });
+                }
+                case "order" -> {
+                    button("Заказать",x+10,y+92,87, () -> { send("order_yes"); go("app"); });
+                    button("Отмена",x+103,y+92,87, () -> { send("order_no"); go("shop"); });
+                }
+                case "chat" -> {
+                    input = new EditBox(font,x+10,y+140,120,20,Component.literal("Сообщение"));
+                    input.setMaxLength(160); addRenderableWidget(input);
+                    button("→",x+135,y+140,55, () -> {
+                        if (input != null && !input.getValue().isBlank()) {
+                            PhoneNetwork.send("chat_message",input.getValue()); input.setValue("");
+                        }
+                    });
+                }
+            }
+        }
     }
-    private void add(String label, String command, int x, int y, int width) {
-        addRenderableWidget(Button.builder(Component.literal(label), button -> {
-            Minecraft client = Minecraft.getInstance();
-            if (client.player != null) client.player.connection.sendCommand("dfcraft " + command);
-            client.setScreen(null);
-        }).bounds(x, y, width, 20).build());
+    @Override public void tick() {
+        super.tick();
+        if (spotifyToggle != null) {
+            String label = !PhoneClientState.get().session().equals("spotify") ? "Включить" :
+                SpotifyPlayer.paused() ? "Продолжить" : "Пауза";
+            spotifyToggle.setMessage(Component.literal(label).withStyle(ChatFormatting.BOLD));
+        }
     }
-    @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
-        int x = width / 2, y = height / 2;
-        graphics.fill(x - 102, y - 105, x + 102, y + 72, 0xff191620);
-        graphics.fill(x - 98, y - 101, x + 98, y + 68, 0xff30263b);
-        graphics.drawCenteredString(font, title, x, y - 96, 0xffe7dbf7);
-        super.render(graphics, mouseX, mouseY, partialTick);
+    @Override public void render(GuiGraphics g, int mx, int my, float partial) {
+        renderBackground(g,mx,my,partial);
+        int x=width/2-100, y=height/2-100;
+        // Layered handset, illuminated edge, and a compact status bar.
+        g.fill(x-5,y-5,x+205,y+201,0x66000000);
+        g.fill(x-3,y-3,x+203,y+199,0xff121329);
+        g.fill(x-2,y-2,x+202,y+198,0xff7860bb);
+        g.fill(x,y,x+200,y+196,0xff0b1124);
+        g.fillGradient(x+3,y+3,x+197,y+193,0xff1b1740,0xff102b3a);
+        g.fill(x+72,y+3,x+128,y+7,0xff090d1a);
+        var state = PhoneClientState.get();
+        g.drawString(font,"DF",x+9,y+10,0xff69edec,false);
+        g.drawString(font,state.dopamine()+"%",x+164,y+10,0xff8fffd3,false);
+        g.drawCenteredString(font, Component.literal(page.equals("home") ? "DF PHONE" : pageTitle()).withStyle(ChatFormatting.BOLD),x+100,y+10,0xffa9fff2);
+        g.fill(x+10,y+24,x+190,y+25,0xff6954a8);
+        if (page.equals("home")) {
+
+        } else if (page.equals("chat") || page.equals("octopus")) {
+            boolean octopus = page.equals("octopus");
+            g.fill(x+9,y+30,x+191,y+(octopus ? 101 : 135),0xff121d32);
+            String conversation = octopus ? state.octopusChat().replace("ОКТОПУС:", "OCTOPUS:") : state.chat();
+            var styled = Component.empty();
+            for (String entry : conversation.split("\n", -1)) {
+                int colon = entry.indexOf(": ");
+                if (colon >= 0 && colon <= 32) {
+                    styled.append(Component.literal(entry.substring(0, colon + 1)).withStyle(ChatFormatting.BOLD, ChatFormatting.AQUA));
+                    styled.append(Component.literal(entry.substring(colon + 1)));
+                } else styled.append(Component.literal(entry));
+                styled.append(Component.literal("\n"));
+            }
+            var lines = font.split(styled,174);
+            int start = Math.max(0,lines.size()-(octopus ? 6 : 9));
+            for (int i=start;i<lines.size();i++) g.drawString(font,lines.get(i),x+13,y+35+(i-start)*10,octopus ? 0xffb7ffe6 : 0xffdefbff,false);
+            if (octopus && state.status().contains("Подождите"))
+                g.drawString(font,"Подождите немного",x+11,y+129,0xffffcbdd,false);
+        } else {
+            String info = switch (page) {
+                case "nazar" -> "Начните встречу или введите ник пригласившего.";
+                case "spotify" -> spotifyMissing ? "Треков нет. Добавьте OGG через ресурспак." :
+                    state.session().equals("spotify") ? (SpotifyPlayer.paused() ? "Музыка на паузе." : "Музыка играет. Зависимость растёт.") : "Музыка из вашего ресурспака.";
+                case "adult" -> "Продолжить? Контент не показывается.";
+                case "perks" -> "От 85: выберите до двух предметов.";
+                case "dota" -> state.session().equals("dota") ? "Раунд " + Math.min(3,state.dotaStep()+1) + "/3 · " + state.timer() + " с" : "Матч не запущен.";
+                case "app" -> state.session().isEmpty() ? "Приложение закрыто." : "Осталось: " + state.timer() + " с";
+                default -> "";
+            };
+            g.drawWordWrap(font,Component.literal(info),x+10,y+32,180,0xffdefaff);
+            if (!state.status().isEmpty() && !page.equals("shop") && !page.equals("admin")) {
+                g.fill(x+9,y+118,x+191,y+164,0xaa10172d);
+                g.fill(x+9,y+118,x+11,y+164,0xfff782d1);
+                // Bound long feedback to the available panel, not over the navigation.
+                var lines = font.split(Component.literal(state.status().replace("ОКТОПУСА", "OCTOPUS").replace("ОКТОПУС", "OCTOPUS")),174);
+                for (int i=0;i<Math.min(4,lines.size());i++)
+                    g.drawString(font,lines.get(i),x+14,y+122+i*10,0xffffd5ee,false);
+            }
+        }
+        super.render(g,mx,my,partial);
     }
+    private String pageTitle() { return switch(page) {
+        case "chat" -> "Telegram"; case "spotify" -> "Spotify"; case "adult" -> "18+"; case "dota" -> "Dota";
+        case "admin" -> "Управление"; case "nazar" -> "Назар"; case "perks" -> "Плюшки"; case "octopus", "shop", "order" -> "OCTOPUS"; default -> "Приложение";
+    }; }
+    @Override public void onClose() { send("cancel"); super.onClose(); }
     @Override public boolean isPauseScreen() { return false; }
 }
