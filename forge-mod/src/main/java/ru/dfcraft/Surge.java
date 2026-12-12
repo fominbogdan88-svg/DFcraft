@@ -75,18 +75,19 @@ public final class Surge {
         }
     }
     private static void cleanInvalid(ServerPlayer p) {
+        boolean changed = false;
         for (int slot = 0; slot < p.getInventory().getContainerSize(); slot++) {
             ItemStack stack = p.getInventory().getItem(slot);
-            if (isTool(stack) && !usable(p, stack)) p.getInventory().setItem(slot, ItemStack.EMPTY);
+            if (isTool(stack) && !usable(p, stack)) { p.getInventory().setItem(slot, ItemStack.EMPTY); changed = true; }
         }
         ItemStack carried = p.containerMenu.getCarried();
-        if (isTool(carried) && !usable(p, carried)) p.containerMenu.setCarried(ItemStack.EMPTY);
+        if (isTool(carried) && !usable(p, carried)) { p.containerMenu.setCarried(ItemStack.EMPTY); changed = true; }
         // Temporary tools cannot be deposited in non-player slots of an open container.
         for (Slot slot : p.containerMenu.slots) {
             ItemStack stack = slot.getItem();
-            if (slot.container != p.getInventory() && isTool(stack)) slot.set(ItemStack.EMPTY);
+            if (slot.container != p.getInventory() && isTool(stack)) { slot.set(ItemStack.EMPTY); changed = true; }
         }
-        p.containerMenu.broadcastChanges();
+        if (changed) p.containerMenu.broadcastChanges();
     }
     private static void benefit(ServerPlayer p) {
         // Do not replace equal/stronger effects from food, beacons, or other mods.

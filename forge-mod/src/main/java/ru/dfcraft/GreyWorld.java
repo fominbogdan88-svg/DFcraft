@@ -147,6 +147,7 @@ public final class GreyWorld {
     @SubscribeEvent public void tick(TickEvent.PlayerTickEvent.Post event) {
         if (!(event.player instanceof ServerPlayer p)) return;
         CompoundTag s = DFcraft.state(p);
+        if (NazarArena.inside(p)) return;
         if (!inside(p)) {
             if (p.tickCount % 20 != 0) return;
             int protection = s.getInt("diProtection");
