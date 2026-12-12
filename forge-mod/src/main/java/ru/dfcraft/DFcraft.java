@@ -34,6 +34,9 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
+import ru.dfcraft.client.PhoneScreen;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -525,7 +528,7 @@ public final class DFcraft {
     private static final class Phone extends Item {
         private Phone(Properties properties) { super(properties); }
         @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-            if (player instanceof ServerPlayer serverPlayer) menu(serverPlayer);
+            if (level.isClientSide()) DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> PhoneScreen::open);
             return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide());
         }
     }
