@@ -792,7 +792,7 @@ public final class DFcraft {
                     parcel.setGlowingTag(true);
                     parcel.setInvulnerable(true);
                     parcel.setUnlimitedLifetime();
-                    parcel.setOwner(p.getUUID());
+                    parcel.setTarget(p.getUUID());
                     if (!level.addFreshEntity(parcel)) continue;
                     s.putInt("order", 0);
                     String location = x + ", " + pos.getY() + ", " + z;
