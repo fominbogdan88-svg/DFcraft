@@ -268,8 +268,8 @@ public final class GreyWorld {
         if (!s.getBoolean("greyActive")) return;
         BlockPos clicked = event.getPos();
         if (clicked.equals(pos(p, 4, 65, 4)) && s.getInt("greyStage") == 0 && s.getInt("greySit") == 0) {
-            s.putInt("greySit", 10);
-            say(p, "Останьтесь здесь на 10 секунд.");
+            s.putInt("greySit", 60);
+            say(p, "Останьтесь рядом с железным блоком на 60 секунд.");
             return;
         }
         if (s.getInt("greyStage") == 1) {

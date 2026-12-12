@@ -14,6 +14,7 @@ import ru.dfcraft.PhoneNetwork;
 public final class PhoneScreen extends Screen {
     private String page = "home";
     private EditBox input;
+    private boolean spotifyMissing;
     private PhoneScreen() { super(Component.literal("Телефон")); }
     public static void open() {
         PhoneNetwork.send("sync", "");
@@ -36,6 +37,7 @@ public final class PhoneScreen extends Screen {
                 case "18+" -> "adult";
                 case "Плюшки" -> "perks";
                 case "OCTOPUS" -> "octopus";
+                case "Spotify" -> "spotify";
                 default -> null;
             };
             this.icon = iconName == null ? null : ResourceLocation.fromNamespaceAndPath("dfcraft", "textures/gui/apps/" + iconName + ".png");
@@ -57,6 +59,7 @@ public final class PhoneScreen extends Screen {
             case "YouTube", "Dota", "Меч" -> 0xffff735f;
             case "Telegram", "Защита", "Кирка" -> 0xff36d7f4;
             case "Плюшки", "Топор", "Лопата" -> 0xffbb78ff;
+            case "Spotify", "Включить", "Выключить" -> 0xff1ed760;
             case "OCTOPUS", "Быстрый заряд", "Магазин сахарочка", "Заказать" -> 0xff38e7bd;
             default -> 0xff7187fa;
         };
@@ -72,10 +75,18 @@ public final class PhoneScreen extends Screen {
             button("18+", x+103,y+57,87, () -> { send("adult"); go("adult"); });
             button("Dota", x+10,y+82,87, () -> { send("dota"); go("dota"); });
             button("Плюшки", x+103,y+82,87, () -> go("perks"));
-            button("OCTOPUS", x+10,y+107,180, () -> { send("octopus"); go("octopus"); });
+            button("Spotify", x+10,y+107,87, () -> { spotifyMissing = false; go("spotify"); });
+            button("OCTOPUS", x+103,y+107,87, () -> { send("octopus"); go("octopus"); });
         } else {
             button("Назад", x+10,y+170,87, () -> { send("cancel"); go("home"); });
             switch (page) {
+                case "spotify" -> {
+                    button("Включить",x+10,y+67,87, () -> {
+                        spotifyMissing = !SpotifyPlayer.available();
+                        if (!spotifyMissing) send("spotify_start");
+                    });
+                    button("Выключить",x+103,y+67,87, () -> send("spotify_stop"));
+                }
                 case "adult" -> {
                     button("Да",x+10,y+92,87, () -> { send("yes"); go("app"); });
                     button("Нет",x+103,y+92,87, () -> { send("no"); go("home"); });
@@ -162,6 +173,8 @@ public final class PhoneScreen extends Screen {
                 g.drawString(font,"Подождите немного",x+11,y+129,0xffffcbdd,false);
         } else {
             String info = switch (page) {
+                case "spotify" -> spotifyMissing ? "Треков нет. Добавьте OGG через ресурспак." :
+                    state.session().equals("spotify") ? "Музыка играет. Зависимость растёт." : "Музыка из вашего ресурспака.";
                 case "adult" -> "Продолжить? Контент не показывается.";
                 case "perks" -> "От 85: выберите до двух предметов.";
                 case "dota" -> state.session().equals("dota") ? "Раунд " + Math.min(3,state.dotaStep()+1) + "/3 · " + state.timer() + " с" : "Матч не запущен.";
@@ -181,7 +194,7 @@ public final class PhoneScreen extends Screen {
         super.render(g,mx,my,partial);
     }
     private String pageTitle() { return switch(page) {
-        case "chat" -> "Telegram"; case "adult" -> "18+"; case "dota" -> "Dota";
+        case "chat" -> "Telegram"; case "spotify" -> "Spotify"; case "adult" -> "18+"; case "dota" -> "Dota";
         case "perks" -> "Плюшки"; case "octopus", "shop", "order" -> "OCTOPUS"; default -> "Приложение";
     }; }
     @Override public void onClose() { send("cancel"); super.onClose(); }

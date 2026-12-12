@@ -189,6 +189,22 @@ public final class DFcraft {
             message(p, "Сеанс прерван: телефон больше не в инвентаре.");
             return;
         }
+        if (session.equals("spotify")) {
+            if (GreyWorld.inside(p) || NazarArena.inside(p) || s.getInt("spotifyLease") <= 0) {
+                s.putString("session", ""); s.putInt("spotifyLease", 0);
+                message(p, "Музыка остановлена.");
+                return;
+            }
+            s.putInt("spotifyLease", s.getInt("spotifyLease") - 1);
+            int time = s.getInt("sessionTimer") + 1;
+            if (time >= 10) {
+                time = 0;
+                s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 1));
+                s.putInt("addiction", Math.min(100, s.getInt("addiction") + 3));
+            }
+            s.putInt("sessionTimer", time);
+            return;
+        }
         int remaining = s.getInt("sessionTimer") - 1;
         s.putInt("sessionTimer", remaining);
         if (remaining > 0) return;
@@ -300,12 +316,28 @@ public final class DFcraft {
         switch (action) {
             case "menu" -> menu(p);
             case "cancel" -> {
-                if (!s.getString("session").isEmpty()) {
+                if (!s.getString("session").isEmpty() && !s.getString("session").equals("spotify")) {
                     s.putString("session", ""); s.putInt("sessionTimer", 0);
                     message(p, "Приложение закрыто без награды.");
                 }
                 s.putBoolean("confirm", false);
                 s.putInt("orderConfirm", 0);
+            }
+            case "spotify_start" -> {
+                if (!s.getString("session").isEmpty() && !s.getString("session").equals("spotify")) {
+                    message(p, "Сначала закройте другое приложение."); break;
+                }
+                s.putString("session", "spotify"); s.putInt("sessionTimer", 0); s.putInt("spotifyLease", 20);
+                message(p, "Музыка включена. Зависимость растёт быстрее.");
+            }
+            case "spotify_heartbeat" -> {
+                if (s.getString("session").equals("spotify")) s.putInt("spotifyLease", 20);
+            }
+            case "spotify_stop" -> {
+                if (s.getString("session").equals("spotify")) {
+                    s.putString("session", ""); s.putInt("sessionTimer", 0); s.putInt("spotifyLease", 0);
+                    message(p, "Музыка остановлена.");
+                }
             }
             case "tiktok" -> {
                 if (s.getInt("views") >= 40) { message(p, "Лента больше не радует. Проверьте сообщения OCTOPUS."); break; }
@@ -401,6 +433,9 @@ public final class DFcraft {
             s.putBoolean("confirm", false);
             s.putInt("orderConfirm", 0);
             s.putInt("sugarConfirmTimer", 0);
+            if (s.getString("session").equals("spotify")) {
+                s.putString("session", ""); s.putInt("spotifyLease", 0); s.putInt("sessionTimer", 0);
+            }
         }
         ServerBossEvent bar = bars.remove(id);
         walking.remove(id);
@@ -505,7 +540,7 @@ public final class DFcraft {
         s.putInt("seconds", seconds);
         int addiction = s.getInt("addiction");
         if (GreyWorld.inside(p)) { PhoneNetwork.sync(p); return; }
-        int loss = seconds % 10 == 0 ? 1 : 0;
+        int loss = seconds % 3 == 0 ? 1 : 0;
         // Without the phone the charge still falls; normal play can replenish it.
         if (!hasPhone(p) && seconds % 30 == 0) loss++;
         if (addiction >= 70 && seconds % 15 == 0) loss++;
