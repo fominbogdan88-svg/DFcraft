@@ -12,8 +12,8 @@ final class OptiFineCompat {
 
     /**
      * OptiFine replaces and wraps parts of Minecraft's framebuffer pipeline.
-     * DFcraft's own PostChain is therefore disabled whenever OptiFine is loaded,
-     * regardless of whether an OptiFine shader pack is currently enabled.
+     * Disable DFcraft's PostChain even when no OptiFine shader pack is active;
+     * the bridge also avoids loading any PostChain-referencing code in this case.
      */
     static boolean shouldDisableOwnPostProcessing() {
         return isPresent();
