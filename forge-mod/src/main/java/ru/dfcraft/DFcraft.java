@@ -112,6 +112,7 @@ public final class DFcraft {
         MinecraftForge.EVENT_BUS.register(new OreHistory());
         MinecraftForge.EVENT_BUS.register(new Surge());
         MinecraftForge.EVENT_BUS.register(new PhoneGrowth());
+        MinecraftForge.EVENT_BUS.register(new PhoneLock());
         MinecraftForge.EVENT_BUS.register(new NazarArena());
     }
 
