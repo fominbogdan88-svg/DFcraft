@@ -232,7 +232,7 @@ public final class DFcraft {
                 reward(p, 8, 2, 10, false);
                 if (s.getInt("views") == 40) {
                     message(p, "Лента больше не радует. Проверьте сообщения OCTOPUS.");
-                    octopusLine(s, "OCTOPUS: Лента больше не радует? У нас есть кое-что интереснее.");
+                    storyOctopus(p, "Лента больше не радует? Ты привык к прежним впечатлениям. У нас есть кое-что интереснее — загляни в магазин.");
                 }
             }
             case "youtube" -> reward(p, 12, 3, 20, false);
@@ -296,6 +296,13 @@ public final class DFcraft {
         while (history.length() > 1800 && history.indexOf('\n') >= 0)
             history = history.substring(history.indexOf('\n') + 1);
         s.putString("octopusChat", history);
+    }
+
+    /** Deliver story messages privately and retain them in the phone conversation. */
+    static void storyOctopus(ServerPlayer p, String text) {
+        octopusLine(state(p), "OCTOPUS: " + text);
+        p.sendSystemMessage(Component.literal("OCTOPUS: ").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
+            .append(Component.literal(text).withStyle(ChatFormatting.RESET)));
     }
 
     /** A private scripted conversation; not a player-to-player broadcast or a command. */
@@ -490,6 +497,11 @@ public final class DFcraft {
         if (!s.getBoolean("receivedPhone")) {
             if (p.getInventory().add(new ItemStack(PHONE.get()))) s.putBoolean("receivedPhone", true);
             else message(p, "Освободите место и войдите снова, чтобы получить телефон.");
+        }
+        if (s.getBoolean("receivedPhone") && !s.getBoolean("storyPhoneIntro")) {
+            s.putBoolean("storyPhoneIntro", true);
+            storyOctopus(p, "Привет! Мы заметили, что тебе нравится чувствовать себя хорошо. Мы можем помочь тебе чувствовать себя ещё лучше.");
+            p.sendSystemMessage(Component.literal("Телефон открывается нажатием ПКМ. В нём есть отдельная переписка OCTOPUS."));
         }
         if (!s.getBoolean("freedom")) {
             ServerBossEvent bar = new ServerBossEvent(Component.literal("Дофамин"), BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
@@ -691,6 +703,11 @@ public final class DFcraft {
         applyDopamineEffects(p, s.getInt("dopamine"));
         for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown", "octopusChatCooldown", "lipstickLease", "lipstickCooldown"})
             if (s.getInt(timer) > 0) s.putInt(timer, s.getInt(timer) - 1);
+        if (!s.getBoolean("freedom") && !s.getBoolean("diBargain") && !GreyWorld.inside(p) &&
+            !NazarArena.inside(p) && hasPhone(p) && s.getInt("addiction") >= 25 && !s.getBoolean("storyAddictionNotice")) {
+            s.putBoolean("storyAddictionNotice", true);
+            storyOctopus(p, "Обычные впечатления начинают надоедать? Мы всегда рядом, когда захочется чего-то нового.");
+        }
         if (s.getBoolean("diBargain") && !GreyWorld.inside(p) && !NazarArena.inside(p)) {
             int timer = s.getInt("octopusMessageTimer");
             if (timer <= 0 && hasPhone(p)) {

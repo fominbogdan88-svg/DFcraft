@@ -74,6 +74,7 @@ public final class NazarArena {
             s.putBoolean("nazarActive", false);
             return false;
         }
+        say(p, "Назар: Ты думал, что выбирал сам? Мы показывали тебе то, что ты хотел увидеть.");
         say(p, "Вы в офисе OCTOPUS. Во второй фазе отключите три экрана, в третьей — центральный.");
         return true;
     }
@@ -132,6 +133,10 @@ public final class NazarArena {
             var badge = DFcraft.NAZAR_BADGE.get().getDefaultInstance();
             if (!p.getInventory().add(badge)) p.drop(badge,false);
             say(p,"Назар побеждён. Значок OCTOPUS — ваш.");
+            if (!s.getBoolean("storyNazarVictory")) {
+                s.putBoolean("storyNazarVictory", true);
+                DFcraft.storyOctopus(p, "Назар ошибался. Мы не хотим тебя удерживать. Мы просто знаем, что тебе ещё понадобится помощь.");
+            }
         } else if (!victory) say(p,"Встреча закончена. Вы вернулись обратно.");
         return true;
     }

@@ -183,6 +183,7 @@ public final class GreyWorld {
         s.putBoolean("greyActive", false);
         DFcraft.grantFreedom(p);
         say(p, "Вы вернулись. Ди больше не удерживает вас.");
+        DFcraft.storyOctopus(p, "Мы заметили, что ты больше не нуждаешься в наших услугах. Будем скучать.");
     }
 
     static boolean strikeDi(ServerPlayer p) {
@@ -200,6 +201,7 @@ public final class GreyWorld {
         closeTrialForBargain(p);
         PhoneNetwork.sync(p);
         say(p, "Вы ударили Ди и вернулись. Мир навсегда серый и без музыки; дофамин приносят только товары и заряд OCTOPUS.");
+        DFcraft.storyOctopus(p, "Мы видели, что произошло. Теперь вокруг всё кажется пустым? Не переживай. У нас есть то, что тебе нужно.");
         return true;
     }
 
@@ -285,7 +287,13 @@ public final class GreyWorld {
                 if (glimpse <= 0) {
                     int stage = Math.clamp(s.getInt("diApproachStage"), 0, 2);
                     boolean seen = apparition(p, stage);
-                    if (seen) s.putInt("diApproachStage", Math.min(2, stage + 1));
+                    if (seen) {
+                        s.putInt("diApproachStage", Math.min(2, stage + 1));
+                        if (!s.getBoolean("storyDiSeen")) {
+                            s.putBoolean("storyDiSeen", true);
+                            say(p, "Кажется, кто-то наблюдает за вами издалека...");
+                        }
+                    }
                     // Retry promptly if terrain or unloaded chunks prevented a sighting.
                     s.putInt("diGlimpse", seen ? 4 : 1);
                 } else s.putInt("diGlimpse", glimpse - 1);
