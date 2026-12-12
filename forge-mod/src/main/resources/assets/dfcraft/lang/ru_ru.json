@@ -1,1 +1,17 @@
-{"item.dfcraft.phone":"Телефон"}
+{
+  "item.dfcraft.phone": "Телефон",
+  "item.dfcraft.sugar_spark": "Сахарочек «Искра»",
+  "item.dfcraft.sugar_wave": "Сахарочек «Волна»",
+  "item.dfcraft.sugar_black": "Чёрный сахарочек",
+  "item.dfcraft.surge_pickaxe": "Кирка заряда",
+  "item.dfcraft.surge_axe": "Топор заряда",
+  "item.dfcraft.surge_shovel": "Лопата заряда",
+  "item.dfcraft.surge_hoe": "Мотыга заряда",
+  "item.dfcraft.surge_sword": "Меч заряда",
+  "block.dfcraft.octopus_flyer": "Листовка ОКТОПУСА",
+  "item.dfcraft.nazar_badge": "Значок ОКТОПУСА",
+  "item.dfcraft.surge_netherite_pickaxe": "Незеритовая кирка заряда",
+  "item.dfcraft.surge_netherite_axe": "Незеритовый топор заряда",
+  "item.dfcraft.surge_netherite_shovel": "Незеритовая лопата заряда",
+  "item.dfcraft.surge_netherite_sword": "Незеритовый меч заряда"
+}

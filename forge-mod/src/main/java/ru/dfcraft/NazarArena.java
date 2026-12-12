@@ -1,0 +1,201 @@
+package ru.dfcraft;
+
+import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+
+import java.util.Set;
+import java.util.UUID;
+
+/** Separate opt-in arena. Trial rooms and player data never share global counters. */
+public final class NazarArena {
+    private static final ResourceKey<Level> DIMENSION = ResourceKey.create(Registries.DIMENSION,
+        ResourceLocation.fromNamespaceAndPath("dfcraft", "nazar_arena"));
+    static boolean inside(ServerPlayer p) { return p.level().dimension().equals(DIMENSION); }
+    private static int ox(UUID id) { return ((int)(id.getMostSignificantBits() & 0x3ffffL) - 131072) * 64; }
+    private static int oz(UUID id) { return ((int)(id.getLeastSignificantBits() & 0x3ffffL) - 131072) * 64; }
+    private static BlockPos pos(UUID host, int x, int y, int z) { return new BlockPos(ox(host)+x, y, oz(host)+z); }
+    private static void say(ServerPlayer p, String s) { p.sendSystemMessage(Component.literal(s)); }
+    private static boolean near(ServerPlayer p, BlockPos b) {
+        return p.distanceToSqr(b.getX()+.5, b.getY()+.5, b.getZ()+.5) < 20;
+    }
+    private static NazarEntity boss(ServerLevel level, CompoundTag s) {
+        if (!s.hasUUID("nazarBoss")) return null;
+        Entity e = level.getEntity(s.getUUID("nazarBoss"));
+        return e instanceof NazarEntity n && n.isAlive() ? n : null;
+    }
+    static void offer(ServerPlayer p) {
+        CompoundTag s = DFcraft.state(p);
+        if (GreyWorld.inside(p) || inside(p) || s.getBoolean("nazarActive")) { say(p, "Встреча сейчас недоступна."); return; }
+        if (s.getInt("addiction") < 70) { say(p, "◼ ОКТОПУС: пока у нас нет для вас особого предложения."); return; }
+        p.sendSystemMessage(Component.literal("◼ ОКТОПУС: посетить закрытый офис? ").append(Component.literal("[Начать встречу]")
+            .withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/nazar start")))));
+    }
+    private static void build(ServerLevel level, UUID host) {
+        for (int x = 0; x <= 26; x++) for (int z = 0; z <= 18; z++) for (int y = 64; y <= 70; y++) {
+            boolean wall = x == 0 || x == 26 || z == 0 || z == 18 || y == 64 || y == 70;
+            level.setBlockAndUpdate(pos(host,x,y,z), wall ? Blocks.DEEPSLATE_TILES.defaultBlockState() : Blocks.AIR.defaultBlockState());
+        }
+        for (int[] p : new int[][]{{4,3},{22,3},{13,15}})
+            level.setBlockAndUpdate(pos(host,p[0],65,p[1]), Blocks.REDSTONE_LAMP.defaultBlockState());
+        level.setBlockAndUpdate(pos(host,13,65,9), Blocks.PURPLE_GLAZED_TERRACOTTA.defaultBlockState());
+        for (int x=3; x<25; x+=5) for (int z=3; z<18; z+=5)
+            level.setBlockAndUpdate(pos(host,x,70,z), Blocks.SEA_LANTERN.defaultBlockState());
+    }
+    private static boolean rememberAndMove(ServerPlayer p, ServerLevel arena, UUID host, UUID bossId) {
+        CompoundTag s = DFcraft.state(p);
+        s.putString("nazarReturnDim", p.level().dimension().location().toString());
+        s.putDouble("nazarReturnX", p.getX()); s.putDouble("nazarReturnY", p.getY()); s.putDouble("nazarReturnZ", p.getZ());
+        s.putFloat("nazarReturnYaw", p.getYRot()); s.putFloat("nazarReturnPitch", p.getXRot());
+        s.putUUID("nazarHost", host); s.putUUID("nazarBoss", bossId); s.putBoolean("nazarActive", true);
+        s.putBoolean("nazarWon", false); s.putBoolean("nazarBadgeGranted", false);
+        BlockPos entrance = pos(host, 13, 65, 16);
+        if (!p.teleportTo(arena, entrance.getX()+.5, entrance.getY(), entrance.getZ()+.5, Set.of(), p.getYRot(), p.getXRot())) {
+            s.putBoolean("nazarActive", false);
+            return false;
+        }
+        say(p, "Вы в офисе ОКТОПУСА. Во второй фазе отключите три экрана, в третьей — центральный.");
+        return true;
+    }
+    private static int start(ServerPlayer p) {
+        CompoundTag s = DFcraft.state(p);
+        if (GreyWorld.inside(p) || inside(p) || s.getBoolean("nazarActive") || s.getInt("addiction") < 70) return 0;
+        ServerLevel arena = p.getServer().getLevel(DIMENSION);
+        if (arena == null) { say(p, "Офис сейчас недоступен."); return 0; }
+        UUID host = p.getUUID();
+        BlockPos middle = pos(host,13,65,9);
+        AABB bounds = new AABB(middle).inflate(40);
+        // Do not overwrite an ongoing fight belonging to this host.
+        if (!arena.getEntitiesOfClass(NazarEntity.class,bounds).isEmpty()) { say(p, "Встреча уже идёт."); return 0; }
+        build(arena,host);
+        NazarEntity n = DFcraft.NAZAR.get().create(arena);
+        if (n == null) return 0;
+        n.moveTo(middle.getX()+.5,65,middle.getZ()+.5,0,0);
+        arena.addFreshEntity(n);
+        if (!rememberAndMove(p,arena,host,n.getUUID())) { n.discard(); return 0; }
+        for (ServerPlayer other : p.getServer().getPlayerList().getPlayers()) {
+            if (other == p) continue;
+            other.sendSystemMessage(Component.literal(p.getGameProfile().getName()+" приглашает в бой с Назаром. ")
+                .append(Component.literal("[Присоединиться]").withStyle(style -> style.withClickEvent(
+                    new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/nazar join "+p.getGameProfile().getName())))));
+        }
+        return 1;
+    }
+    private static int join(ServerPlayer p, ServerPlayer host) {
+        if (p == host || GreyWorld.inside(p) || inside(p) || DFcraft.state(p).getBoolean("nazarActive")) return 0;
+        CompoundTag h = DFcraft.state(host);
+        ServerLevel arena = p.getServer().getLevel(DIMENSION);
+        if (arena == null || !h.getBoolean("nazarActive") || !inside(host) || !h.hasUUID("nazarHost")) return 0;
+        NazarEntity n = boss(arena,h);
+        if (n == null) { say(p, "Встреча уже завершилась."); return 0; }
+        return rememberAndMove(p,arena,h.getUUID("nazarHost"),n.getUUID()) ? 1 : 0;
+    }
+    private static boolean goBack(ServerPlayer p, boolean victory) {
+        CompoundTag s = DFcraft.state(p);
+        if (!s.getBoolean("nazarActive")) return false;
+        ResourceLocation dim = ResourceLocation.tryParse(s.getString("nazarReturnDim"));
+        ServerLevel target = dim == null ? null : p.getServer().getLevel(ResourceKey.create(Registries.DIMENSION,dim));
+        double x=s.getDouble("nazarReturnX"), y=s.getDouble("nazarReturnY"), z=s.getDouble("nazarReturnZ");
+        if (target == null || !target.isEmptyBlock(BlockPos.containing(x,y,z)) ||
+            !target.isEmptyBlock(BlockPos.containing(x,y+1,z)) || target.isEmptyBlock(BlockPos.containing(x,y-1,z))) {
+            target = p.getServer().overworld();
+            BlockPos spawn = target.getSharedSpawnPos();
+            x=spawn.getX()+.5; y=spawn.getY()+1; z=spawn.getZ()+.5;
+        }
+        if (!p.teleportTo(target,x,y,z,Set.of(),s.getFloat("nazarReturnYaw"),s.getFloat("nazarReturnPitch"))) return false;
+        s.putBoolean("nazarActive",false);
+        if (victory && !s.getBoolean("nazarBadgeGranted")) {
+            s.putBoolean("nazarBadgeGranted",true);
+            var badge = DFcraft.NAZAR_BADGE.get().getDefaultInstance();
+            if (!p.getInventory().add(badge)) p.drop(badge,false);
+            say(p,"Назар побеждён. Значок ОКТОПУСА — ваш.");
+        } else if (!victory) say(p,"Встреча закончена. Вы вернулись обратно.");
+        return true;
+    }
+    static int emergencyEscape(ServerPlayer p) {
+        if (!DFcraft.state(p).getBoolean("nazarActive")) return 0;
+        return goBack(p, false) ? 1 : 0;
+    }
+    @SubscribeEvent public void commands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("nazar")
+            .then(Commands.literal("start").executes(c -> start(c.getSource().getPlayerOrException())))
+            .then(Commands.literal("join").then(Commands.argument("host",EntityArgument.player())
+                .executes(c -> join(c.getSource().getPlayerOrException(),EntityArgument.getPlayer(c,"host"))))));
+    }
+    @SubscribeEvent public void use(PlayerInteractEvent.RightClickBlock event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || !inside(p) || event.getHand()!=InteractionHand.MAIN_HAND) return;
+        event.setCanceled(true);
+        CompoundTag s=DFcraft.state(p);
+        if (!s.getBoolean("nazarActive") || !s.hasUUID("nazarHost")) return;
+        NazarEntity n=boss((ServerLevel)p.level(),s);
+        if (n==null) return;
+        UUID host=s.getUUID("nazarHost");
+        if (n.getHealth()<=n.getMaxHealth()*2f/3f && n.screenMask()!=7) {
+            int[][] screens={{4,3},{22,3},{13,15}};
+            for (int i=0;i<screens.length;i++) {
+                BlockPos screen=pos(host,screens[i][0],65,screens[i][1]);
+                int bit=1<<i;
+                if (event.getPos().equals(screen) && near(p,screen) && (n.screenMask()&bit)==0) {
+                    n.setScreenMask(n.screenMask()|bit);
+                    ((ServerLevel)p.level()).setBlockAndUpdate(screen,Blocks.GRAY_CONCRETE.defaultBlockState());
+                    say(p,"Экран отключён (" + Integer.bitCount(n.screenMask()) + "/3).");
+                    if (n.screenMask() == 7) say(p,"Щит временно снят — атакуйте Назара!");
+                    return;
+                }
+            }
+        }
+        BlockPos last=pos(host,13,65,9);
+        if (event.getPos().equals(last) && near(p,last) && n.screenMask()==7 &&
+            n.getHealth()<=n.getMaxHealth()/3f && !n.finalScreen()) {
+            n.setFinalScreen();
+            ((ServerLevel)p.level()).setBlockAndUpdate(last,Blocks.GRAY_CONCRETE.defaultBlockState());
+            say(p,"Щит Назара снят.");
+        }
+    }
+    @SubscribeEvent public void breakBlock(BlockEvent.BreakEvent e) { if(e.getPlayer() instanceof ServerPlayer p && inside(p)) e.setCanceled(true); }
+    @SubscribeEvent public void placeBlock(BlockEvent.EntityPlaceEvent e) { if(e.getEntity() instanceof ServerPlayer p && inside(p)) e.setCanceled(true); }
+    @SubscribeEvent public void death(LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof NazarEntity n) || n.getPersistentData().getBoolean("nazarDecoy") ||
+            !(n.level() instanceof ServerLevel level) || !level.dimension().equals(DIMENSION)) return;
+        NazarResults.of(level).record(n.getUUID());
+        for (ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
+            CompoundTag s=DFcraft.state(p);
+            if (s.getBoolean("nazarActive") && s.hasUUID("nazarBoss") && s.getUUID("nazarBoss").equals(n.getUUID())) {
+                s.putBoolean("nazarWon",true);
+                if (inside(p)) goBack(p,true);
+            }
+        }
+    }
+    @SubscribeEvent public void respawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer p && DFcraft.state(p).getBoolean("nazarActive")) goBack(p,false);
+    }
+    @SubscribeEvent public void tick(TickEvent.PlayerTickEvent.Post event) {
+        if (!(event.player instanceof ServerPlayer p) || p.tickCount%100!=0) return;
+        CompoundTag s=DFcraft.state(p);
+        if (!s.getBoolean("nazarActive")) return;
+        ServerLevel arena = p.getServer().getLevel(DIMENSION);
+        boolean savedVictory = arena != null && s.hasUUID("nazarBoss") && NazarResults.of(arena).won(s.getUUID("nazarBoss"));
+        if (s.getBoolean("nazarWon") || savedVictory) { goBack(p,true); return; }
+        if (inside(p) && boss((ServerLevel)p.level(),s)==null) goBack(p,false);
+    }
+}

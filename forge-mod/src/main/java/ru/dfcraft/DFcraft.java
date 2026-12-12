@@ -13,18 +13,40 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.Tiers;
+import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.ShovelItem;
+import net.minecraft.world.item.HoeItem;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BushBlock;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
+import ru.dfcraft.client.PhoneScreen;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
@@ -38,18 +60,68 @@ public final class DFcraft {
     public static final String ID = "dfcraft";
     private static final String DATA = "DFcraftState";
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
+    private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ID);
+    public static final RegistryObject<Block> FLYER = BLOCKS.register("octopus_flyer", () ->
+        new FlyerBlock(BlockBehaviour.Properties.of().noCollission().instabreak().sound(SoundType.GRASS)));
+    public static final RegistryObject<Item> FLYER_ITEM = ITEMS.register("octopus_flyer", () ->
+        new BlockItem(FLYER.get(), new Item.Properties()));
+    private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ID);
+    public static final RegistryObject<EntityType<DiEntity>> DI = ENTITIES.register("di", () ->
+        EntityType.Builder.of(DiEntity::new, MobCategory.CREATURE).sized(0.6f, 1.8f).clientTrackingRange(10).build("di"));
+    public static final RegistryObject<EntityType<NazarEntity>> NAZAR = ENTITIES.register("nazar", () ->
+        EntityType.Builder.of(NazarEntity::new, MobCategory.MONSTER).sized(0.6f, 1.8f).clientTrackingRange(10).build("nazar"));
+    public static final RegistryObject<Item> NAZAR_BADGE = ITEMS.register("nazar_badge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> PHONE = ITEMS.register("phone", () -> new Phone(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> PHONE_GROWN_1 = ITEMS.register("phone_grown_1", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> PHONE_GROWN_2 = ITEMS.register("phone_grown_2", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> PHONE_GROWN_3 = ITEMS.register("phone_grown_3", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> SPARK = ITEMS.register("sugar_spark", () -> new OctopusSugar(25, 8, 0));
+    public static final RegistryObject<Item> WAVE = ITEMS.register("sugar_wave", () -> new OctopusSugar(40, 15, 1));
+    public static final RegistryObject<Item> BLACK = ITEMS.register("sugar_black", () -> new OctopusSugar(60, 25, 2));
+    public static final RegistryObject<Item> SURGE_PICKAXE = ITEMS.register("surge_pickaxe", () ->
+        new PickaxeItem(Tiers.DIAMOND, new Item.Properties().attributes(PickaxeItem.createAttributes(Tiers.DIAMOND, 1, -2.8f))));
+    public static final RegistryObject<Item> SURGE_AXE = ITEMS.register("surge_axe", () ->
+        new AxeItem(Tiers.DIAMOND, new Item.Properties().attributes(AxeItem.createAttributes(Tiers.DIAMOND, 5f, -3f))));
+    public static final RegistryObject<Item> SURGE_SHOVEL = ITEMS.register("surge_shovel", () ->
+        new ShovelItem(Tiers.DIAMOND, new Item.Properties().attributes(ShovelItem.createAttributes(Tiers.DIAMOND, 1.5f, -3f))));
+    public static final RegistryObject<Item> SURGE_HOE = ITEMS.register("surge_hoe", () ->
+        new HoeItem(Tiers.DIAMOND, new Item.Properties().attributes(HoeItem.createAttributes(Tiers.DIAMOND, -3, 0f))));
+    public static final RegistryObject<Item> SURGE_SWORD = ITEMS.register("surge_sword", () ->
+        new SwordItem(Tiers.DIAMOND, new Item.Properties().attributes(SwordItem.createAttributes(Tiers.DIAMOND, 3, -2.4f))));
+    public static final RegistryObject<Item> SURGE_NETHERITE_PICKAXE = ITEMS.register("surge_netherite_pickaxe", () ->
+        new PickaxeItem(Tiers.NETHERITE, new Item.Properties().attributes(PickaxeItem.createAttributes(Tiers.NETHERITE, 1, -2.8f))));
+    public static final RegistryObject<Item> SURGE_NETHERITE_AXE = ITEMS.register("surge_netherite_axe", () ->
+        new AxeItem(Tiers.NETHERITE, new Item.Properties().attributes(AxeItem.createAttributes(Tiers.NETHERITE, 5f, -3f))));
+    public static final RegistryObject<Item> SURGE_NETHERITE_SHOVEL = ITEMS.register("surge_netherite_shovel", () ->
+        new ShovelItem(Tiers.NETHERITE, new Item.Properties().attributes(ShovelItem.createAttributes(Tiers.NETHERITE, 1.5f, -3f))));
+    public static final RegistryObject<Item> SURGE_NETHERITE_SWORD = ITEMS.register("surge_netherite_sword", () ->
+        new SwordItem(Tiers.NETHERITE, new Item.Properties().attributes(SwordItem.createAttributes(Tiers.NETHERITE, 3, -2.4f))));
     private final Map<UUID, ServerBossEvent> bars = new HashMap<>();
     private final Map<UUID, WalkSample> walking = new HashMap<>();
 
     private record WalkSample(Level level, double x, double z) {}
 
     public DFcraft(FMLJavaModLoadingContext context) {
+        BLOCKS.register(context.getModEventBus());
+        context.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         ITEMS.register(context.getModEventBus());
+        ENTITIES.register(context.getModEventBus());
+        context.getModEventBus().addListener(this::attributes);
         MinecraftForge.EVENT_BUS.register(this);
+        MinecraftForge.EVENT_BUS.register(new GreyWorld());
+        MinecraftForge.EVENT_BUS.register(new OreHistory());
+        MinecraftForge.EVENT_BUS.register(new Surge());
+        MinecraftForge.EVENT_BUS.register(new PhoneGrowth());
+        MinecraftForge.EVENT_BUS.register(new PhoneLock());
+        MinecraftForge.EVENT_BUS.register(new NazarArena());
     }
 
-    private static CompoundTag state(ServerPlayer p) {
+    private void attributes(EntityAttributeCreationEvent event) {
+        event.put(DI.get(), Mob.createMobAttributes().build());
+        event.put(NAZAR.get(), NazarEntity.attributes().build());
+    }
+
+    static CompoundTag state(ServerPlayer p) {
         CompoundTag persistent = p.getPersistentData();
         if (!persistent.contains(DATA)) {
             CompoundTag tag = new CompoundTag();
@@ -77,7 +149,8 @@ public final class DFcraft {
         p.sendSystemMessage(Component.literal("Телефон: ")
                 .append(button("TikTok", "tiktok")).append(button("YouTube", "youtube"))
                 .append(button("Telegram", "telegram")).append(button("18+", "adult"))
-                .append(button("Dota", "dota")).append(button("Пауза", "rest")));
+                .append(button("Dota", "dota")).append(button("Пауза", "rest"))
+                .append(button("Набор заряда", "surge")).append(button("Встреча", "nazar")));
     }
 
     private static void reward(ServerPlayer p, int dopamine, int addiction, int cooldown) {
@@ -89,27 +162,146 @@ public final class DFcraft {
         message(p, "Получен заряд: +" + dopamine);
     }
 
+    private static void startSession(ServerPlayer p, String session, int duration) {
+        CompoundTag s = state(p);
+        if (!s.getString("session").isEmpty()) { message(p, "Другое приложение ещё открыто."); return; }
+        if (s.getInt("cooldown") > 0) { message(p, "Телефон ещё занят."); return; }
+        s.putString("session", session);
+        s.putInt("sessionTimer", duration);
+        if (session.equals("dota")) {
+            s.putInt("dotaStep", 0);
+            s.putBoolean("dotaCompleted", false);
+            nextDotaRound(p, s);
+        }
+        message(p, "Приложение открыто на " + duration + " с. Нажмите «Пауза», чтобы закрыть без награды.");
+    }
+
+    private static void advanceSession(ServerPlayer p, CompoundTag s) {
+        String session = s.getString("session");
+        if (session.isEmpty()) return;
+        if (!hasPhone(p)) {
+            s.putString("session", "");
+            s.putInt("sessionTimer", 0);
+            message(p, "Сеанс прерван: телефон больше не в инвентаре.");
+            return;
+        }
+        int remaining = s.getInt("sessionTimer") - 1;
+        s.putInt("sessionTimer", remaining);
+        if (remaining > 0) return;
+        s.putString("session", "");
+        if (session.equals("dota") && !s.getBoolean("dotaCompleted")) {
+            message(p, "Мини-матч завершился без награды: раунды не пройдены.");
+            return;
+        }
+        switch (session) {
+            case "tiktok" -> {
+                if (s.getInt("views") >= 40) return;
+                s.putInt("views", s.getInt("views") + 1);
+                reward(p, 8, 2, 10);
+                if (s.getInt("views") == 40) message(p, "Лента больше не радует. ОКТОПУС разблокирован.");
+            }
+            case "youtube" -> reward(p, 12, 3, 20);
+            case "dota" -> reward(p, 20, 5, 45);
+            case "octopus" -> reward(p, 15, 4, 25);
+            case "adult" -> reward(p, 18, 5, 30);
+            default -> { }
+        }
+    }
+
+    private static void nextDotaRound(ServerPlayer p, CompoundTag s) {
+        int choice = p.getRandom().nextInt(2);
+        s.putInt("dotaChoice", choice);
+        String cue = choice == 0 ? "Противник открывается — атакуйте! " : "Противник готовит удар — защищайтесь! ";
+        p.sendSystemMessage(Component.literal("Матч: " + cue)
+            .append(button("Атака", "dota_attack")).append(button("Защита", "dota_defend")));
+    }
+
+    private static void playDotaRound(ServerPlayer p, CompoundTag s, int action) {
+        if (!s.getString("session").equals("dota") || s.getBoolean("dotaCompleted")) {
+            message(p, "Сейчас нет активного раунда.");
+            return;
+        }
+        if (action != s.getInt("dotaChoice")) {
+            message(p, "Неверное действие. Внимательно прочитайте подсказку и попробуйте снова.");
+            return;
+        }
+        int progress = s.getInt("dotaStep") + 1;
+        s.putInt("dotaStep", progress);
+        if (progress >= 3) {
+            s.putBoolean("dotaCompleted", true);
+            message(p, "Три раунда пройдены! Дождитесь конца матча для награды.");
+        } else nextDotaRound(p, s);
+    }
+
+    private static int chat(ServerPlayer sender, String text) {
+        if (!hasPhone(sender)) { message(sender, "Для чата нужен телефон."); return 0; }
+        text = text.strip();
+        if (text.isEmpty() || text.length() > 160) { message(sender, "Сообщение должно содержать от 1 до 160 символов."); return 0; }
+        CompoundTag s = state(sender);
+        if (s.getInt("chatCooldown") > 0) { message(sender, "Подождите перед следующим сообщением."); return 0; }
+        s.putInt("chatCooldown", 3);
+        Component content = Component.literal("[Telegram] ").withStyle(ChatFormatting.AQUA)
+            .append(Component.literal(sender.getGameProfile().getName() + ": " + text).withStyle(ChatFormatting.WHITE));
+        for (ServerPlayer recipient : sender.getServer().getPlayerList().getPlayers())
+            if (hasPhone(recipient)) recipient.sendSystemMessage(content);
+        return 1;
+    }
+
     private static int action(ServerPlayer p, String action) {
+        if (GreyWorld.inside(p) || NazarArena.inside(p)) { message(p, "Телефон здесь не работает."); return 0; }
         if (!hasPhone(p)) { message(p, "Нужен телефон в инвентаре."); return 0; }
         CompoundTag s = state(p);
         switch (action) {
             case "menu" -> menu(p);
             case "tiktok" -> {
                 if (s.getInt("views") >= 40) { message(p, "Лента больше не радует. ОКТОПУС разблокирован."); break; }
-                if (s.getInt("cooldown") == 0) s.putInt("views", s.getInt("views") + 1);
-                reward(p, 8, 2, 10);
+                startSession(p, "tiktok", 3);
             }
-            case "youtube" -> reward(p, 12, 3, 20);
-            case "dota" -> reward(p, 20, 5, 45);
+            case "youtube" -> startSession(p, "youtube", 5);
+            case "surge" -> Surge.menu(p);
+            case "surge_pickaxe" -> Surge.request(p, 0);
+            case "surge_axe" -> Surge.request(p, 1);
+            case "surge_shovel" -> Surge.request(p, 2);
+            case "surge_sword" -> Surge.request(p, 3);
+            case "nazar" -> NazarArena.offer(p);
+            case "dota" -> startSession(p, "dota", 20);
+            case "dota_attack" -> playDotaRound(p, s, 0);
+            case "dota_defend" -> playDotaRound(p, s, 1);
             case "telegram" -> {
-                message(p, "Чат игроков: используйте общий чат сервера.");
+                p.sendSystemMessage(Component.literal("Чат игроков: ").append(Component.literal("[Написать сообщение]")
+                    .withStyle(style -> style.withColor(ChatFormatting.AQUA).withClickEvent(
+                        new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/octochat ")))));
+                message(p, "Сообщение увидят игроки сервера, у которых есть телефон.");
                 if (s.getInt("views") >= 40) p.sendSystemMessage(button("ОКТОПУС", "octopus"));
                 else message(p, "ОКТОПУС ещё заблокирован.");
             }
             case "octopus" -> {
                 if (s.getInt("views") < 40) { message(p, "ОКТОПУС ещё заблокирован."); break; }
-                reward(p, 15, 4, 25);
+                p.sendSystemMessage(Component.literal("◼ ОКТОПУС: быстрый заряд или доставка сахара? ")
+                    .append(button("Заряд", "octopus_charge")).append(button("Магазин", "shop")));
             }
+            case "octopus_charge" -> {
+                if (s.getInt("views") < 40) { message(p, "ОКТОПУС ещё заблокирован."); break; }
+                startSession(p, "octopus", 5);
+            }
+            case "shop" -> {
+                if (s.getInt("views") < 40) { message(p, "ОКТОПУС ещё заблокирован."); break; }
+                p.sendSystemMessage(Component.literal("Сахарочек даёт сильный заряд, но затрудняет восстановление. ")
+                    .append(button("Сахарочек «Искра»: 1 алмаз", "buy_spark"))
+                    .append(button("Сахарочек «Волна»: 2 алмаза", "buy_wave"))
+                    .append(button("Чёрный сахарочек: 4 алмаза", "buy_black")));
+            }
+            case "buy_spark", "buy_wave", "buy_black" -> {
+                if (s.getInt("views") < 40) { message(p, "ОКТОПУС ещё заблокирован."); break; }
+                if (s.getInt("order") != 0) { message(p, "Предыдущий заказ ещё не доставлен."); break; }
+                int type = action.equals("buy_spark") ? 1 : action.equals("buy_wave") ? 2 : 3;
+                s.putInt("orderConfirm", type);
+                int price = sugarPrice(type);
+                p.sendSystemMessage(Component.literal("Подтвердить заказ за " + price + " алм.? ")
+                    .append(button("Да", "order_yes")).append(button("Нет", "order_no")));
+            }
+            case "order_no" -> s.putInt("orderConfirm", 0);
+            case "order_yes" -> confirmOrder(p, s);
             case "adult" -> {
                 s.putBoolean("confirm", true);
                 p.sendSystemMessage(Component.literal("Продолжить? ").append(button("Да", "yes")).append(button("Нет", "no")));
@@ -118,11 +310,17 @@ public final class DFcraft {
             case "yes" -> {
                 if (!s.getBoolean("confirm")) { message(p, "Сначала откройте подтверждение."); break; }
                 s.putBoolean("confirm", false);
-                reward(p, 18, 5, 30);
+                startSession(p, "adult", 5);
             }
             case "rest" -> {
+                if (!s.getString("session").isEmpty()) {
+                    s.putString("session", "");
+                    s.putInt("sessionTimer", 0);
+                    message(p, "Вы закрыли приложение, не получив награду.");
+                }
                 if (s.getInt("restCooldown") > 0) { message(p, "Пауза пока недоступна."); break; }
-                s.putInt("addiction", Math.max(0, s.getInt("addiction") - 4));
+                int recovery = s.getInt("sugarRecovery") > 0 ? 2 : 4;
+                s.putInt("addiction", Math.max(0, s.getInt("addiction") - recovery));
                 s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 5));
                 s.putInt("restCooldown", 60);
                 message(p, "Вы отложили телефон и отдохнули.");
@@ -136,6 +334,16 @@ public final class DFcraft {
         event.getDispatcher().register(Commands.literal("dfcraft")
                 .then(Commands.argument("action", StringArgumentType.word())
                         .executes(c -> action(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "action")))));
+        event.getDispatcher().register(Commands.literal("octochat")
+                .then(Commands.argument("message", StringArgumentType.greedyString())
+                    .executes(c -> chat(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "message")))));
+    }
+
+    @SubscribeEvent public void readFlyer(PlayerInteractEvent.RightClickBlock event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || GreyWorld.inside(p)) return;
+        if (!event.getLevel().getBlockState(event.getPos()).is(FLYER.get())) return;
+        event.setCanceled(true);
+        message(p, "◼ ОКТОПУС: когда привычная лента перестанет радовать, мы будем рядом.");
     }
 
     @SubscribeEvent public void login(PlayerEvent.PlayerLoggedInEvent event) {
@@ -152,6 +360,12 @@ public final class DFcraft {
 
     @SubscribeEvent public void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         UUID id = event.getEntity().getUUID();
+        if (event.getEntity() instanceof ServerPlayer player) {
+            CompoundTag s = state(player);
+            s.putBoolean("confirm", false);
+            s.putInt("orderConfirm", 0);
+            s.putInt("sugarConfirmTimer", 0);
+        }
         ServerBossEvent bar = bars.remove(id);
         walking.remove(id);
         if (bar != null) bar.removeAllPlayers();
@@ -162,9 +376,18 @@ public final class DFcraft {
             event.getEntity().getPersistentData().put(DATA, event.getOriginal().getPersistentData().getCompound(DATA).copy());
     }
 
+    static void naturalReward(ServerPlayer p, int amount) {
+        CompoundTag s = state(p);
+        int available = Math.max(0, 12 - s.getInt("naturalTotal"));
+        int credited = Math.min(available, amount);
+        if (credited == 0) return;
+        s.putInt("naturalTotal", s.getInt("naturalTotal") + credited);
+        s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + credited));
+    }
+
     // The finish event is fired after actual consumption, not when eating starts.
     @SubscribeEvent public void food(LivingEntityUseItemEvent.Finish event) {
-        if (!(event.getEntity() instanceof ServerPlayer p) || p.isCreative() || p.isSpectator()) return;
+        if (!(event.getEntity() instanceof ServerPlayer p) || p.isCreative() || p.isSpectator() || GreyWorld.inside(p)) return;
         if (!event.getItem().has(DataComponents.FOOD)) return;
         CompoundTag s = state(p);
         if (s.getInt("foodCooldown") > 0) return;
@@ -174,14 +397,14 @@ public final class DFcraft {
 
     // A deliberately narrow allowlist avoids rewarding reversible packing recipes.
     @SubscribeEvent public void crafted(PlayerEvent.ItemCraftedEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer p) || p.isCreative() || p.isSpectator()) return;
+        if (!(event.getEntity() instanceof ServerPlayer p) || p.isCreative() || p.isSpectator() || GreyWorld.inside(p)) return;
         ItemStack item = event.getCrafting();
         if (!(item.is(Items.CRAFTING_TABLE) || item.is(Items.FURNACE) ||
               item.is(Items.STONE_PICKAXE) || item.is(Items.IRON_PICKAXE) ||
               item.is(Items.SHIELD) || item.is(Items.BOOKSHELF))) return;
         CompoundTag s = state(p);
         if (s.getInt("craftCooldown") > 0) return;
-        s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 1));
+        naturalReward(p, 1);
         s.putInt("craftCooldown", 15);
     }
 
@@ -196,7 +419,8 @@ public final class DFcraft {
         double total = Math.min(50.0, s.getDouble("walkDistance") + distance);
         if (total >= 50.0 && s.getInt("walkCooldown") == 0) {
             s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 2));
-            s.putInt("addiction", Math.max(0, s.getInt("addiction") - 2));
+            int recovery = s.getInt("sugarRecovery") > 0 ? 1 : 2;
+            s.putInt("addiction", Math.max(0, s.getInt("addiction") - recovery));
             s.putInt("walkCooldown", 10);
             total = 0;
         }
@@ -206,18 +430,25 @@ public final class DFcraft {
     @SubscribeEvent public void tick(TickEvent.PlayerTickEvent.Post event) {
         if (!(event.player instanceof ServerPlayer p)) return;
         CompoundTag s = state(p);
-        trackWalking(p, s);
+        if (!GreyWorld.inside(p)) trackWalking(p, s);
+        else walking.remove(p.getUUID());
         ServerBossEvent bar = bars.get(p.getUUID());
         if (bar != null) bar.setProgress(Math.clamp(s.getInt("dopamine") / 100f, 0f, 1f));
         int ticks = s.getInt("ticks") + 1;
         s.putInt("ticks", ticks);
         if (ticks % 20 != 0) return;
-        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown"})
+        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown"})
             if (s.getInt(timer) > 0) s.putInt(timer, s.getInt(timer) - 1);
+        deliverOrder(p, s);
+        advanceSession(p, s);
+        int naturalWindow = s.getInt("naturalWindow") + 1;
+        if (naturalWindow >= 60) { naturalWindow = 0; s.putInt("naturalTotal", 0); }
+        s.putInt("naturalWindow", naturalWindow);
         int seconds = s.getInt("seconds") + 1;
         if (seconds >= 30) seconds = 0;
         s.putInt("seconds", seconds);
         int addiction = s.getInt("addiction");
+        if (GreyWorld.inside(p)) return;
         int loss = seconds % 10 == 0 ? 1 : 0;
         if (addiction >= 70 && seconds % 15 == 0) loss++;
         else if (addiction >= 40 && addiction < 70 && seconds == 0) loss++;
@@ -225,10 +456,98 @@ public final class DFcraft {
         if (ticks >= 1200) s.putInt("ticks", 0);
     }
 
+    private static int sugarPrice(int type) {
+        return type == 1 ? 1 : type == 2 ? 2 : type == 3 ? 4 : 0;
+    }
+
+    private static void confirmOrder(ServerPlayer p, CompoundTag s) {
+        int type = s.getInt("orderConfirm");
+        s.putInt("orderConfirm", 0);
+        int price = sugarPrice(type);
+        if (price == 0 || s.getInt("views") < 40 || s.getInt("order") != 0) {
+            message(p, "Нет доступного заказа для подтверждения.");
+            return;
+        }
+        int total = 0;
+        for (ItemStack stack : p.getInventory().items)
+            if (stack.is(Items.DIAMOND)) total += stack.getCount();
+        if (total < price) { message(p, "Недостаточно алмазов."); return; }
+        int remaining = price;
+        for (ItemStack stack : p.getInventory().items) {
+            if (!stack.is(Items.DIAMOND)) continue;
+            int take = Math.min(remaining, stack.getCount());
+            stack.shrink(take);
+            remaining -= take;
+            if (remaining == 0) break;
+        }
+        p.getInventory().setChanged();
+        s.putInt("order", type);
+        s.putInt("deliveryTimer", 30);
+        message(p, "Заказ принят. Доставка через 30 секунд игры.");
+    }
+
+    private static void deliverOrder(ServerPlayer p, CompoundTag s) {
+        int type = s.getInt("order");
+        if (type == 0) return;
+        int time = s.getInt("deliveryTimer");
+        if (time > 0) { s.putInt("deliveryTimer", time - 1); return; }
+        Item item = switch (type) {
+            case 1 -> SPARK.get();
+            case 2 -> WAVE.get();
+            case 3 -> BLACK.get();
+            default -> null;
+        };
+        if (item == null) return;
+        if (p.getInventory().add(new ItemStack(item))) {
+            s.putInt("order", 0);
+            message(p, "ОКТОПУС доставил ваш заказ.");
+        }
+    }
+
+    private static final class OctopusSugar extends Item {
+        private final int dopamine;
+        private final int addiction;
+        private final int kind;
+        private OctopusSugar(int dopamine, int addiction, int kind) {
+            super(new Item.Properties());
+            this.dopamine = dopamine;
+            this.addiction = addiction;
+            this.kind = kind;
+        }
+        @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+            ItemStack stack = player.getItemInHand(hand);
+            if (!(player instanceof ServerPlayer p)) return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+            CompoundTag s = state(p);
+            if (GreyWorld.inside(p)) { message(p, "Сахарочек здесь не действует."); return InteractionResultHolder.fail(stack); }
+            if (s.getInt("sugarCooldown") > 0) {
+                message(p, "Сахарочек пока нельзя использовать снова.");
+                return InteractionResultHolder.fail(stack);
+            }
+            if (s.getInt("sugarConfirmTimer") <= 0 || s.getInt("sugarConfirmKind") != kind + 1) {
+                s.putInt("sugarConfirmKind", kind + 1);
+                s.putInt("sugarConfirmTimer", 10);
+                message(p, "Сахарочек затруднит восстановление. Используйте ещё раз в течение 10 секунд для подтверждения.");
+                return InteractionResultHolder.consume(stack);
+            }
+            s.putInt("sugarConfirmTimer", 0);
+            s.putInt("sugarConfirmKind", 0);
+            s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + dopamine));
+            s.putInt("addiction", Math.min(100, s.getInt("addiction") + addiction));
+            s.putInt("sugarCooldown", 90);
+            s.putInt("sugarRecovery", 300);
+            if (kind == 0) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600, 0));
+            if (kind == 1) p.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 600, 0));
+            if (kind == 2) p.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 400, 0));
+            if (!p.getAbilities().instabuild) stack.shrink(1);
+            message(p, "Сильный заряд. Восстановление теперь замедлено.");
+            return InteractionResultHolder.consume(stack);
+        }
+    }
+
     private static final class Phone extends Item {
         private Phone(Properties properties) { super(properties); }
         @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-            if (player instanceof ServerPlayer serverPlayer) menu(serverPlayer);
+            if (level.isClientSide()) DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> PhoneScreen::open);
             return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide());
         }
     }
