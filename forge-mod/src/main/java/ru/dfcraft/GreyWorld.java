@@ -2,6 +2,7 @@ package ru.dfcraft;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -111,8 +112,7 @@ public final class GreyWorld {
             Set.of(), p.getYRot(), p.getXRot());
         if (!moved) state.putBoolean("greyActive", false);
     }
-    private static void exit(ServerPlayer p, CompoundTag s) {
-        if (!inside(p) || !s.getBoolean("greyActive") || s.getInt("greyStage") < 2 || !near(p, pos(p, 29, 65, 4))) return;
+    private static boolean relocate(ServerPlayer p, CompoundTag s) {
         ResourceLocation id = ResourceLocation.tryParse(s.getString("returnDimension"));
         ServerLevel target = id == null ? null : p.getServer().getLevel(ResourceKey.create(Registries.DIMENSION, id));
         double x = s.getDouble("returnX"), y = s.getDouble("returnY"), z = s.getDouble("returnZ");
@@ -125,8 +125,13 @@ public final class GreyWorld {
         }
         if (!p.teleportTo(target, x, y, z, Set.of(), s.getFloat("returnYaw"), s.getFloat("returnPitch"))) {
             say(p, "Не удалось вернуться. Попробуйте ещё раз.");
-            return;
+            return false;
         }
+        return true;
+    }
+    private static void exit(ServerPlayer p, CompoundTag s) {
+        if (!inside(p) || !s.getBoolean("greyActive") || s.getInt("greyStage") < 2 || !near(p, pos(p, 29, 65, 4))) return;
+        if (!relocate(p, s)) return;
         s.putInt("addiction", 0);
         s.putInt("phoneGrowStage", 0);
         s.putInt("phoneGrowTimer", 0);
@@ -137,6 +142,17 @@ public final class GreyWorld {
         say(p, "Вы вернулись.");
     }
 
+    static int emergencyEscape(ServerPlayer p) {
+        CompoundTag s = DFcraft.state(p);
+        if (!s.getBoolean("greyActive")) return 0;
+        if (!relocate(p, s)) return 0;
+        s.putBoolean("greyActive", false);
+        s.putInt("greySit", 0);
+        s.putInt("diProtection", 300);
+        say(p, "Администратор вернул вас из Серого мира. Зависимость не изменена.");
+        return 1;
+    }
+
     @SubscribeEvent public void commands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("di_return")
             .then(Commands.argument("confirm", StringArgumentType.word()).executes(c -> {
@@ -144,12 +160,28 @@ public final class GreyWorld {
                 if (StringArgumentType.getString(c, "confirm").equals("yes")) exit(p, DFcraft.state(p));
                 return 1;
             })));
+        event.getDispatcher().register(Commands.literal("dfcraft_admin").requires(source -> source.hasPermission(2))
+            .then(Commands.literal("escape").then(Commands.argument("player", EntityArgument.player())
+                .executes(c -> {
+                    ServerPlayer target = EntityArgument.getPlayer(c, "player");
+                    int result = emergencyEscape(target);
+                    if (result == 0) result = NazarArena.emergencyEscape(target);
+                    return result;
+                }))));
     }
 
     @SubscribeEvent public void tick(TickEvent.PlayerTickEvent.Post event) {
         if (!(event.player instanceof ServerPlayer p)) return;
         CompoundTag s = DFcraft.state(p);
         if (NazarArena.inside(p)) return;
+        if (!inside(p) && s.getBoolean("greyActive")) {
+            ServerLevel grey = p.getServer().getLevel(DIMENSION);
+            if (grey != null) {
+                BlockPos start = pos(p, 3, 65, 4);
+                p.teleportTo(grey, start.getX()+.5, start.getY(), start.getZ()+.5, Set.of(), p.getYRot(), p.getXRot());
+            }
+            return;
+        }
         if (!inside(p)) {
             if (p.tickCount % 20 != 0) return;
             int protection = s.getInt("diProtection");
@@ -171,6 +203,10 @@ public final class GreyWorld {
             return;
         }
         if (!s.getBoolean("greyActive")) return;
+        if (p.getY() < 60) {
+            BlockPos start = pos(p, 3, 65, 4);
+            p.teleportTo((ServerLevel)p.level(), start.getX()+.5, start.getY(), start.getZ()+.5, Set.of(), p.getYRot(), p.getXRot());
+        }
         int sit = s.getInt("greySit");
         if (sit > 0 && p.tickCount % 20 == 0) {
             if (!near(p, pos(p, 4, 65, 4))) { s.putInt("greySit", 0); say(p, "Пауза прервана."); return; }

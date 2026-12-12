@@ -132,6 +132,10 @@ public final class NazarArena {
         } else if (!victory) say(p,"Встреча закончена. Вы вернулись обратно.");
         return true;
     }
+    static int emergencyEscape(ServerPlayer p) {
+        if (!DFcraft.state(p).getBoolean("nazarActive")) return 0;
+        return goBack(p, false) ? 1 : 0;
+    }
     @SubscribeEvent public void commands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("nazar")
             .then(Commands.literal("start").executes(c -> start(c.getSource().getPlayerOrException())))
@@ -173,6 +177,7 @@ public final class NazarArena {
     @SubscribeEvent public void death(LivingDeathEvent event) {
         if (!(event.getEntity() instanceof NazarEntity n) || n.getPersistentData().getBoolean("nazarDecoy") ||
             !(n.level() instanceof ServerLevel level) || !level.dimension().equals(DIMENSION)) return;
+        NazarResults.of(level).record(n.getUUID());
         for (ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
             CompoundTag s=DFcraft.state(p);
             if (s.getBoolean("nazarActive") && s.hasUUID("nazarBoss") && s.getUUID("nazarBoss").equals(n.getUUID())) {
@@ -188,7 +193,9 @@ public final class NazarArena {
         if (!(event.player instanceof ServerPlayer p) || p.tickCount%100!=0) return;
         CompoundTag s=DFcraft.state(p);
         if (!s.getBoolean("nazarActive")) return;
-        if (s.getBoolean("nazarWon")) { goBack(p,true); return; }
+        ServerLevel arena = p.getServer().getLevel(DIMENSION);
+        boolean savedVictory = arena != null && s.hasUUID("nazarBoss") && NazarResults.of(arena).won(s.getUUID("nazarBoss"));
+        if (s.getBoolean("nazarWon") || savedVictory) { goBack(p,true); return; }
         if (inside(p) && boss((ServerLevel)p.level(),s)==null) goBack(p,false);
     }
 }
