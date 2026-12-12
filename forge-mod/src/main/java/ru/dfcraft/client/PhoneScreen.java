@@ -76,8 +76,15 @@ public final class PhoneScreen extends Screen {
                     button("Меч",x+103,y+87,87, () -> send("surge_sword"));
                 }
                 case "octopus" -> {
-                    button("Быстрый заряд",x+10,y+54,180, () -> { send("octopus_charge"); go("app"); });
-                    button("Магазин сахарочка",x+10,y+79,180, () -> { send("shop"); go("shop"); });
+                    button("Заряд",x+10,y+107,87, () -> { send("octopus_charge"); go("app"); });
+                    button("Магазин",x+103,y+107,87, () -> { send("shop"); go("shop"); });
+                    input = new EditBox(font,x+10,y+140,120,20,Component.literal("Сообщение ОКТОПУСУ"));
+                    input.setMaxLength(160); addRenderableWidget(input);
+                    button("→",x+135,y+140,55, () -> {
+                        if (input != null && !input.getValue().isBlank()) {
+                            PhoneNetwork.send("octo_message",input.getValue()); input.setValue("");
+                        }
+                    });
                 }
                 case "shop" -> {
                     button("Искра · 1 алмаз",x+10,y+54,180, () -> { send("buy_spark"); go("order"); });
@@ -120,11 +127,15 @@ public final class PhoneScreen extends Screen {
             g.fill(x+10,y+138,x+12,y+161,0xffff56b5);
             g.drawString(font,"ТВОЙ МИР  •  ТВОЙ РИТМ",x+18,y+145,0xffeadfff,false);
             g.drawCenteredString(font,"Выбери приложение",x+100,y+176,0xff98b2d0);
-        } else if (page.equals("chat")) {
-            g.fill(x+9,y+30,x+191,y+135,0xff121d32);
-            var lines = font.split(Component.literal(state.chat()),174);
-            int start = Math.max(0,lines.size()-9);
-            for (int i=start;i<lines.size();i++) g.drawString(font,lines.get(i),x+13,y+35+(i-start)*10,0xffdefbff,false);
+        } else if (page.equals("chat") || page.equals("octopus")) {
+            boolean octopus = page.equals("octopus");
+            g.fill(x+9,y+30,x+191,y+(octopus ? 101 : 135),0xff121d32);
+            String conversation = octopus ? state.octopusChat() : state.chat();
+            var lines = font.split(Component.literal(conversation),174);
+            int start = Math.max(0,lines.size()-(octopus ? 6 : 9));
+            for (int i=start;i<lines.size();i++) g.drawString(font,lines.get(i),x+13,y+35+(i-start)*10,octopus ? 0xffb7ffe6 : 0xffdefbff,false);
+            if (octopus && state.status().contains("Подождите"))
+                g.drawString(font,"Подождите немного",x+11,y+129,0xffffcbdd,false);
         } else {
             String info = switch (page) {
                 case "adult" -> "Продолжить? Контент не показывается.";

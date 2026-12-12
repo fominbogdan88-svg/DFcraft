@@ -119,6 +119,7 @@ public final class DFcraft {
         MinecraftForge.EVENT_BUS.register(new PhoneGrowth());
         MinecraftForge.EVENT_BUS.register(new PhoneLock());
         MinecraftForge.EVENT_BUS.register(new NazarArena());
+        MinecraftForge.EVENT_BUS.register(new TestCommands());
     }
 
     private void attributes(EntityAttributeCreationEvent event) {
@@ -199,7 +200,10 @@ public final class DFcraft {
                 if (s.getInt("views") >= 40) return;
                 s.putInt("views", s.getInt("views") + 1);
                 reward(p, 8, 2, 10);
-                if (s.getInt("views") == 40) message(p, "Лента больше не радует. ОКТОПУС разблокирован.");
+                if (s.getInt("views") == 40) {
+                    message(p, "Лента больше не радует. Проверьте сообщения ОКТОПУСА.");
+                    octopusLine(s, "ОКТОПУС: Лента больше не радует? У нас есть кое-что интереснее.");
+                }
             }
             case "youtube" -> reward(p, 12, 3, 20);
             case "dota" -> reward(p, 20, 5, 45);
@@ -257,6 +261,36 @@ public final class DFcraft {
         return 1;
     }
 
+    private static void octopusLine(CompoundTag s, String line) {
+        String history = s.getString("octopusChat") + line + "\n";
+        while (history.length() > 1800 && history.indexOf('\n') >= 0)
+            history = history.substring(history.indexOf('\n') + 1);
+        s.putString("octopusChat", history);
+    }
+
+    /** A private scripted conversation; not a player-to-player broadcast or a command. */
+    static int octopusChat(ServerPlayer p, String text) {
+        if (GreyWorld.inside(p) || NazarArena.inside(p) || !hasPhone(p)) {
+            message(p, "Телефон сейчас недоступен."); return 0;
+        }
+        text = text.strip().replace('\n', ' ').replace('\r', ' ');
+        if (text.isEmpty() || text.length() > 160) return 0;
+        CompoundTag s = state(p);
+        if (s.getInt("octopusChatCooldown") > 0) {
+            message(p, "Подождите перед следующим сообщением."); return 0;
+        }
+        s.putInt("octopusChatCooldown", 3);
+        octopusLine(s, "Вы: " + text);
+        String lower = text.toLowerCase(java.util.Locale.ROOT);
+        String reply = lower.contains("сахар") || lower.contains("куп") || lower.contains("цен")
+            ? "ОКТОПУС: Загляните в магазин: доставка за алмазы. Осторожно, восстановление замедлится."
+            : lower.contains("заряд") || lower.contains("дофамин")
+                ? "ОКТОПУС: Быстрый заряд доступен прямо здесь. Мы позаботимся о вашем настроении."
+                : "ОКТОПУС: Мы вас слышим. Хотите заряд или сахарочек? Выберите кнопку ниже.";
+        octopusLine(s, reply);
+        return 1;
+    }
+
     static int action(ServerPlayer p, String action) {
         if (GreyWorld.inside(p) || NazarArena.inside(p)) { message(p, "Телефон здесь не работает."); return 0; }
         if (!hasPhone(p)) { message(p, "Нужен телефон в инвентаре."); return 0; }
@@ -272,7 +306,7 @@ public final class DFcraft {
                 s.putInt("orderConfirm", 0);
             }
             case "tiktok" -> {
-                if (s.getInt("views") >= 40) { message(p, "Лента больше не радует. ОКТОПУС разблокирован."); break; }
+                if (s.getInt("views") >= 40) { message(p, "Лента больше не радует. Проверьте сообщения ОКТОПУСА."); break; }
                 startSession(p, "tiktok", 3);
             }
             case "youtube" -> startSession(p, "youtube", 5);
@@ -287,19 +321,12 @@ public final class DFcraft {
             case "dota_defend" -> playDotaRound(p, s, 1);
             case "telegram" -> message(p, "Чат игроков доступен внутри телефона.");
             case "octopus" -> {
-                if (s.getInt("views") < 40) message(p, "ОКТОПУС ещё заблокирован.");
-                else message(p, "◼ ОКТОПУС: быстрый заряд или доставка сахарочка?");
+                if (s.getString("octopusChat").isEmpty())
+                    octopusLine(s, "ОКТОПУС: Привет! Мы всегда рядом. Спроси нас о зарядке или сахарочке.");
             }
-            case "octopus_charge" -> {
-                if (s.getInt("views") < 40) { message(p, "ОКТОПУС ещё заблокирован."); break; }
-                startSession(p, "octopus", 5);
-            }
-            case "shop" -> {
-                if (s.getInt("views") < 40) message(p, "ОКТОПУС ещё заблокирован.");
-                else message(p, "Сахарочек даёт сильный заряд, но затрудняет восстановление.");
-            }
+            case "octopus_charge" -> startSession(p, "octopus", 5);
+            case "shop" -> message(p, "Сахарочек даёт сильный заряд, но затрудняет восстановление.");
             case "buy_spark", "buy_wave", "buy_black" -> {
-                if (s.getInt("views") < 40) { message(p, "ОКТОПУС ещё заблокирован."); break; }
                 if (s.getInt("order") != 0) { message(p, "Предыдущий заказ ещё не доставлен."); break; }
                 int type = action.equals("buy_spark") ? 1 : action.equals("buy_wave") ? 2 : 3;
                 s.putInt("orderConfirm", type);
@@ -444,7 +471,7 @@ public final class DFcraft {
         int ticks = s.getInt("ticks") + 1;
         s.putInt("ticks", ticks);
         if (ticks % 20 != 0) return;
-        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown"})
+        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown", "octopusChatCooldown"})
             if (s.getInt(timer) > 0) s.putInt(timer, s.getInt(timer) - 1);
         deliverOrder(p, s);
         advanceSession(p, s);
@@ -474,7 +501,7 @@ public final class DFcraft {
         int type = s.getInt("orderConfirm");
         s.putInt("orderConfirm", 0);
         int price = sugarPrice(type);
-        if (price == 0 || s.getInt("views") < 40 || s.getInt("order") != 0) {
+        if (price == 0 || s.getInt("order") != 0) {
             message(p, "Нет доступного заказа для подтверждения.");
             return;
         }
@@ -494,6 +521,7 @@ public final class DFcraft {
         s.putInt("order", type);
         s.putInt("deliveryTimer", 30);
         message(p, "Заказ принят. Доставка через 30 секунд игры.");
+        octopusLine(s, "ОКТОПУС: Заказ принят. Доставим через 30 секунд игры.");
     }
 
     private static void deliverOrder(ServerPlayer p, CompoundTag s) {
@@ -511,6 +539,7 @@ public final class DFcraft {
         if (p.getInventory().add(new ItemStack(item))) {
             s.putInt("order", 0);
             message(p, "ОКТОПУС доставил ваш заказ.");
+            octopusLine(s, "ОКТОПУС: Заказ доставлен в инвентарь. Спасибо, что выбрали нас.");
         }
     }
 

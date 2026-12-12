@@ -14,9 +14,9 @@ import ru.dfcraft.client.PhoneClientState;
 public final class PhoneNetwork {
     public record Action(String action, String text) { }
     public record State(int dopamine, String status, String session, int timer, int cooldown, int views,
-                        int dotaChoice, int dotaStep, boolean dotaCompleted, String chat, boolean nazarEligible) { }
+                        int dotaChoice, int dotaStep, boolean dotaCompleted, String chat, String octopusChat, boolean nazarEligible) { }
     private static final SimpleChannel CHANNEL = ChannelBuilder.named("dfcraft:phone")
-        .networkProtocolVersion(1).simpleChannel();
+        .networkProtocolVersion(2).simpleChannel();
     static {
         CHANNEL.messageBuilder(Action.class, NetworkDirection.PLAY_TO_SERVER)
             .encoder((msg, buf) -> { buf.writeUtf(msg.action(), 32); buf.writeUtf(msg.text(), 160); })
@@ -25,6 +25,7 @@ public final class PhoneNetwork {
                 ServerPlayer p = ctx.getSender();
                 if (p == null) return;
                 if (msg.action().equals("chat_message")) DFcraft.chat(p, msg.text());
+                else if (msg.action().equals("octo_message")) DFcraft.octopusChat(p, msg.text());
                 else if (!msg.action().equals("sync")) DFcraft.action(p, msg.action());
                 sync(p);
             }).add();
@@ -33,10 +34,10 @@ public final class PhoneNetwork {
                 buf.writeVarInt(msg.dopamine()); buf.writeUtf(msg.status(), 512); buf.writeUtf(msg.session(), 32);
                 buf.writeVarInt(msg.timer()); buf.writeVarInt(msg.cooldown()); buf.writeVarInt(msg.views());
                 buf.writeVarInt(msg.dotaChoice()); buf.writeVarInt(msg.dotaStep()); buf.writeBoolean(msg.dotaCompleted());
-                buf.writeUtf(msg.chat(), 2048); buf.writeBoolean(msg.nazarEligible());
+                buf.writeUtf(msg.chat(), 2048); buf.writeUtf(msg.octopusChat(), 2048); buf.writeBoolean(msg.nazarEligible());
             })
             .decoder(buf -> new State(buf.readVarInt(), buf.readUtf(512), buf.readUtf(32), buf.readVarInt(),
-                buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean(), buf.readUtf(2048), buf.readBoolean()))
+                buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean(), buf.readUtf(2048), buf.readUtf(2048), buf.readBoolean()))
             .consumerMainThread((msg, ctx) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> PhoneClientState.receive(msg)))
             .add();
         CHANNEL.build();
@@ -48,7 +49,7 @@ public final class PhoneNetwork {
         var s = DFcraft.state(p);
         CHANNEL.send(new State(s.getInt("dopamine"), s.getString("phoneStatus"), s.getString("session"),
             s.getInt("sessionTimer"), s.getInt("cooldown"), s.getInt("views"), s.getInt("dotaChoice"),
-            s.getInt("dotaStep"), s.getBoolean("dotaCompleted"), s.getString("phoneChat"), s.getInt("addiction") >= 70),
+            s.getInt("dotaStep"), s.getBoolean("dotaCompleted"), s.getString("phoneChat"), s.getString("octopusChat"), s.getInt("addiction") >= 70),
             PacketDistributor.PLAYER.with(p));
     }
 }
