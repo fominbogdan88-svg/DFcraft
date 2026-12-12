@@ -77,7 +77,7 @@ public final class NazarArena {
         say(p, "Вы в офисе ОКТОПУСА. Во второй фазе отключите три экрана, в третьей — центральный.");
         return true;
     }
-    private static int start(ServerPlayer p) {
+    static int start(ServerPlayer p) {
         CompoundTag s = DFcraft.state(p);
         if (GreyWorld.inside(p) || inside(p) || s.getBoolean("nazarActive") || s.getInt("addiction") < 70) return 0;
         ServerLevel arena = p.getServer().getLevel(DIMENSION);
@@ -102,10 +102,14 @@ public final class NazarArena {
         return 1;
     }
     private static int join(ServerPlayer p, ServerPlayer host) {
-        if (p == host || GreyWorld.inside(p) || inside(p) || DFcraft.state(p).getBoolean("nazarActive")) return 0;
+        if (p == host || GreyWorld.inside(p) || inside(p) || DFcraft.state(p).getBoolean("nazarActive")) {
+            say(p, "Нельзя присоединиться к этой встрече сейчас."); return 0;
+        }
         CompoundTag h = DFcraft.state(host);
         ServerLevel arena = p.getServer().getLevel(DIMENSION);
-        if (arena == null || !h.getBoolean("nazarActive") || !inside(host) || !h.hasUUID("nazarHost")) return 0;
+        if (arena == null || !h.getBoolean("nazarActive") || !inside(host) || !h.hasUUID("nazarHost")) {
+            say(p, "У этого игрока нет активной встречи с Назаром."); return 0;
+        }
         NazarEntity n = boss(arena,h);
         if (n == null) { say(p, "Встреча уже завершилась."); return 0; }
         return rememberAndMove(p,arena,h.getUUID("nazarHost"),n.getUUID()) ? 1 : 0;

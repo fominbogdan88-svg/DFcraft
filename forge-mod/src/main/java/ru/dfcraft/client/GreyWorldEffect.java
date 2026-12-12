@@ -10,45 +10,41 @@ import net.minecraftforge.fml.common.Mod;
 import ru.dfcraft.ClientConfig;
 import ru.dfcraft.DFcraft;
 
-/** Applies only our own post chain and never replaces another mod's active effect. */
+/** Never replaces effects belonging to vanilla or another mod. */
 @Mod.EventBusSubscriber(modid = DFcraft.ID, value = Dist.CLIENT)
 public final class GreyWorldEffect {
-    private static final ResourceLocation EFFECT = ResourceLocation.fromNamespaceAndPath("dfcraft", "shaders/post/grey_world.json");
+    private static final ResourceLocation GREY = ResourceLocation.fromNamespaceAndPath("dfcraft", "shaders/post/grey_world.json");
+    private static final ResourceLocation COLOR = ResourceLocation.fromNamespaceAndPath("dfcraft", "shaders/post/color_world.json");
     private static final ResourceLocation DIMENSION = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_world");
+    private static ResourceLocation attempted;
     private static float amount;
-    private static boolean attempted;
     private GreyWorldEffect() { }
-
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent.Post event) {
-        Minecraft client = Minecraft.getInstance();
-        boolean connected = client.player != null && client.level != null;
-        boolean inGrey = connected && client.level.dimension().location().equals(DIMENSION);
-        float target = inGrey && ClientConfig.GREY_ENABLED.get() ? ClientConfig.GREY_INTENSITY.get().floatValue() : 0f;
-        PostChain current = client.gameRenderer.currentEffect();
-        boolean ours = current != null && EFFECT.toString().equals(current.getName());
-        if (!connected) {
-            if (ours) client.gameRenderer.shutdownEffect();
-            amount = 0f;
-            attempted = false;
+        Minecraft mc = Minecraft.getInstance();
+        boolean connected = mc.player != null && mc.level != null;
+        boolean grey = connected && mc.level.dimension().location().equals(DIMENSION);
+        ResourceLocation desired = grey && ClientConfig.GREY_ENABLED.get() ? GREY :
+            connected && !grey && ClientConfig.COLOR_ENABLED.get() && PhoneClientState.get().dopamine() >= 85 ? COLOR : null;
+        PostChain current = mc.gameRenderer.currentEffect();
+        boolean ours = current != null && (GREY.toString().equals(current.getName()) || COLOR.toString().equals(current.getName()));
+        boolean same = ours && desired != null && desired.toString().equals(current.getName());
+        if (ours && !same) {
+            amount = Math.max(0, amount - 0.05f);
+            current.setUniform("Intensity", amount);
+            if (amount == 0) { mc.gameRenderer.shutdownEffect(); attempted = null; }
             return;
         }
-        if (target > 0f && current == null && !attempted) {
-            attempted = true;
-            client.gameRenderer.loadEffect(EFFECT);
-            current = client.gameRenderer.currentEffect();
-            ours = current != null && EFFECT.toString().equals(current.getName());
+        if (desired == null) { attempted = null; amount = 0; return; }
+        if (current == null && !desired.equals(attempted)) {
+            attempted = desired;
+            mc.gameRenderer.loadEffect(desired);
+            current = mc.gameRenderer.currentEffect();
+            same = current != null && desired.toString().equals(current.getName());
         }
-        if (ours) {
-            float step = 1f / 40f;
-            amount = amount < target ? Math.min(target, amount + step) : Math.max(target, amount - step);
+        if (same) {
+            float target = desired.equals(GREY) ? ClientConfig.GREY_INTENSITY.get().floatValue() : 1f;
+            amount = amount < target ? Math.min(target, amount + 0.025f) : Math.max(target, amount - 0.025f);
             current.setUniform("Intensity", amount);
-            if (target == 0f && amount <= 0f) {
-                client.gameRenderer.shutdownEffect();
-                attempted = false;
-            }
-        } else {
-            amount = 0f;
-        }
-        if (!inGrey) attempted = false;
+        } else amount = 0;
     }
 }

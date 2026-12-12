@@ -110,7 +110,7 @@ public final class Surge {
             default -> DFcraft.SURGE_SWORD.get();
         };
     }
-    private static void say(ServerPlayer p, String text) { p.sendSystemMessage(Component.literal(text)); }
+    private static void say(ServerPlayer p, String text) { DFcraft.message(p, text); }
     private static void cleanInvalid(ServerPlayer p) {
         boolean changed = false;
         for (int slot = 0; slot < p.getInventory().getContainerSize(); slot++) {
