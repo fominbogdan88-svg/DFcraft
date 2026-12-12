@@ -190,6 +190,7 @@ public final class GreyWorld {
         if (!inside(p) || !s.getBoolean("greyActive") || !relocate(p, s)) return false;
         s.putBoolean("greyActive", false);
         s.putBoolean("diBargain", true);
+        s.putInt("octopusMessageTimer", 10);
         s.putInt("dopamine", 60);
         s.putInt("dopamineDrainSeconds", 0);
         s.putInt("diCountdown", 0);

@@ -53,8 +53,9 @@ public final class GreyWorldEffect {
         boolean grey = mc.level.dimension().location().equals(DIMENSION);
         int dopamine = PhoneClientState.get().dopamine();
         boolean bargain = PhoneClientState.get().diBargain();
+        boolean sugar = PhoneClientState.get().sugarVision() && !grey;
         boolean low = !grey && (bargain || (dopamine >= 0 && dopamine < 75));
-        ResourceLocation desired = (bargain || ((grey || low) && ClientConfig.GREY_ENABLED.get() && ClientConfig.GREY_INTENSITY.get() > 0)) ? GREY :
+        ResourceLocation desired = sugar ? COLOR : (bargain || ((grey || low) && ClientConfig.GREY_ENABLED.get() && ClientConfig.GREY_INTENSITY.get() > 0)) ? GREY :
             !grey && ClientConfig.COLOR_ENABLED.get() && dopamine > 75 ? COLOR : null;
         if (desired == null) { close(); failed = null; return; }
         if (!desired.equals(loaded)) {
@@ -73,7 +74,7 @@ public final class GreyWorldEffect {
         int w = mc.getMainRenderTarget().width, h = mc.getMainRenderTarget().height;
         try {
             if (w != width || h != height) { chain.resize(w, h); width = w; height = h; }
-            float target = bargain ? 1f : (grey || low) ? ClientConfig.GREY_INTENSITY.get().floatValue() : 1f;
+            float target = sugar ? 1f : bargain ? 1f : (grey || low) ? ClientConfig.GREY_INTENSITY.get().floatValue() : 1f;
             amount = Math.min(target, amount + 0.025f);
             chain.setUniform("Intensity", amount);
             chain.process(event.getPartialTick());

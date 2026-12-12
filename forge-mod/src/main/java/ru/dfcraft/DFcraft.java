@@ -676,6 +676,22 @@ public final class DFcraft {
         applyDopamineEffects(p, s.getInt("dopamine"));
         for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown", "octopusChatCooldown", "lipstickLease", "lipstickCooldown"})
             if (s.getInt(timer) > 0) s.putInt(timer, s.getInt(timer) - 1);
+        if (s.getBoolean("diBargain") && !GreyWorld.inside(p) && !NazarArena.inside(p)) {
+            int timer = s.getInt("octopusMessageTimer");
+            if (timer <= 0 && hasPhone(p)) {
+                String[] messages = {
+                    "OCTOPUS: Мы знаем, что мир поблек. В нашем магазине есть то, что вернёт ему краски.",
+                    "OCTOPUS: Наш особый сахар уже ждёт вас. Закажите его в переписке с нами.",
+                    "OCTOPUS: Немного цвета никогда не помешает. Загляните в наш магазин."
+                };
+                String text = messages[Math.floorMod(s.getInt("octopusMessageIndex"), messages.length)];
+                s.putInt("octopusMessageIndex", s.getInt("octopusMessageIndex") + 1);
+                octopusLine(s, text);
+                p.sendSystemMessage(Component.literal(text));
+                s.putInt("octopusMessageTimer", 300);
+            } else if (timer > 0) s.putInt("octopusMessageTimer", timer - 1);
+        }
+        if (s.getInt("sugarVisionSeconds") > 0) s.putInt("sugarVisionSeconds", s.getInt("sugarVisionSeconds") - 1);
         deliverOrder(p, s);
         advanceSession(p, s);
         int naturalWindow = s.getInt("naturalWindow") + 1;
@@ -742,8 +758,8 @@ public final class DFcraft {
         p.getInventory().setChanged();
         s.putInt("order", type);
         s.putInt("deliveryTimer", 30);
-        message(p, "Заказ принят. Доставка через 30 секунд игры.");
-        octopusLine(s, "OCTOPUS: Заказ принят. Доставим через 30 секунд игры.");
+        message(p, s.getBoolean("diBargain") ? "Заказ принят. Скоро сообщим координаты." : "Заказ принят. Доставка через 30 секунд игры.");
+        octopusLine(s, s.getBoolean("diBargain") ? "OCTOPUS: Подготовим тайник и пришлём координаты через 30 секунд." : "OCTOPUS: Заказ принят. Доставим через 30 секунд игры.");
     }
 
     private static void deliverOrder(ServerPlayer p, CompoundTag s) {
@@ -758,6 +774,39 @@ public final class DFcraft {
             default -> null;
         };
         if (item == null) return;
+        if (s.getBoolean("diBargain")) {
+            if (GreyWorld.inside(p) || NazarArena.inside(p)) return;
+            var level = (net.minecraft.server.level.ServerLevel)p.level();
+            for (int attempt = 0; attempt < 80; attempt++) {
+                double angle = p.getRandom().nextDouble() * Math.PI * 2;
+                double radius = 12 + p.getRandom().nextDouble() * 12;
+                int x = (int)Math.floor(p.getX() + Math.cos(angle) * radius);
+                int z = (int)Math.floor(p.getZ() + Math.sin(angle) * radius);
+                for (int offset = 0; offset <= 16; offset++) {
+                    int dy = offset == 0 ? 0 : (offset % 2 == 1 ? (offset + 1) / 2 : -offset / 2);
+                    var pos = new net.minecraft.core.BlockPos(x, p.blockPosition().getY() + dy, z);
+                    if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) ||
+                        !level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above()) ||
+                        !level.getBlockState(pos.below()).isSolidRender(level, pos.below())) continue;
+                    var parcel = new net.minecraft.world.entity.item.ItemEntity(level, x + .5, pos.getY() + .15, z + .5, new ItemStack(item));
+                    parcel.setGlowingTag(true);
+                    parcel.setInvulnerable(true);
+                    parcel.setUnlimitedLifetime();
+                    parcel.setOwner(p.getUUID());
+                    if (!level.addFreshEntity(parcel)) continue;
+                    s.putInt("order", 0);
+                    String location = x + ", " + pos.getY() + ", " + z;
+                    String note = "OCTOPUS: Заказ оставлен неподалёку: " + location + " (" + level.dimension().location() + "). Ищите подсвеченный сахар.";
+                    message(p, "Заказ на координатах: " + location);
+                    octopusLine(s, note);
+                    p.sendSystemMessage(Component.literal(note));
+                    return;
+                }
+            }
+            // Keep the paid order and retry when the player reaches suitable loaded terrain.
+            s.putInt("deliveryTimer", 10);
+            return;
+        }
         if (p.getInventory().add(new ItemStack(item))) {
             s.putInt("order", 0);
             message(p, "OCTOPUS доставил ваш заказ.");
@@ -796,11 +845,16 @@ public final class DFcraft {
             addAddiction(s, addiction);
             s.putInt("sugarCooldown", 90);
             s.putInt("sugarRecovery", 300);
+            s.putInt("sugarVisionSeconds", 120);
+            p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 2400, 0));
+            p.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 2400, 0));
+            p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 2400, 0));
+            PhoneNetwork.sync(p);
             if (kind == 0) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600, 0));
             if (kind == 1) p.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 600, 0));
             if (kind == 2) p.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 400, 0));
             if (!p.getAbilities().instabuild) stack.shrink(1);
-            message(p, "Сильный заряд. Восстановление теперь замедлено.");
+            message(p, "Сильный заряд: краски и эффекты на 2 минуты. Восстановление замедлено.");
             return InteractionResultHolder.consume(stack);
         }
     }
