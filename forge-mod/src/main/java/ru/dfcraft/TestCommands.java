@@ -17,7 +17,7 @@ public final class TestCommands {
         state.putInt(key, result);
         if (key.equals("dopamine") && result == 0) state.putInt("diProtection", 0);
         PhoneNetwork.sync(player);
-        source.sendSuccess(() -> Component.literal(player.getGameProfile().getName() + ": " + key + " = " + result), true);
+        source.sendSuccess(() -> Component.literal(player.getGameProfile().getName() + ": " + key + " = " + result), false);
         return 1;
     }
     private static int status(CommandSourceStack source, ServerPlayer player) {
@@ -34,11 +34,11 @@ public final class TestCommands {
             s.putInt(key, 0);
         s.putString("session", ""); s.putInt("sessionTimer", 0);
         PhoneNetwork.sync(player);
-        source.sendSuccess(() -> Component.literal("Таймеры сброшены: " + player.getGameProfile().getName()), true);
+        source.sendSuccess(() -> Component.literal("Таймеры сброшены: " + player.getGameProfile().getName()), false);
         return 1;
     }
     @SubscribeEvent public void register(RegisterCommandsEvent event) {
-        var root = Commands.literal("dfcraft_admin").requires(source -> source.hasPermission(2));
+        var root = Commands.literal("dfcraft_admin").requires(OwnerAccess::allowed);
         for (String key : new String[]{"dopamine", "addiction", "views"}) {
             var property = Commands.literal(key);
             for (String mode : new String[]{"set", "add"}) {

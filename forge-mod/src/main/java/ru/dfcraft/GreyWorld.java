@@ -160,7 +160,7 @@ public final class GreyWorld {
                 if (StringArgumentType.getString(c, "confirm").equals("yes")) exit(p, DFcraft.state(p));
                 return 1;
             })));
-        event.getDispatcher().register(Commands.literal("dfcraft_admin").requires(source -> source.hasPermission(2))
+        event.getDispatcher().register(Commands.literal("dfcraft_admin").requires(OwnerAccess::allowed)
             .then(Commands.literal("escape").then(Commands.argument("player", EntityArgument.player())
                 .executes(c -> {
                     ServerPlayer target = EntityArgument.getPlayer(c, "player");
