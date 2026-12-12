@@ -19,8 +19,33 @@ public final class PhoneScreen extends Screen {
     }
     private void go(String next) { page = next; rebuildWidgets(); }
     private void send(String action) { PhoneNetwork.send(action, ""); }
+    /** Text remains a real accessible widget; only its visual skin is custom. */
+    private static final class NeonButton extends Button {
+        private final int accent;
+        NeonButton(String text, int x, int y, int width, int accent, Runnable action) {
+            super(x, y, width, 20, Component.literal(text), b -> action.run(), DEFAULT_NARRATION);
+            this.accent = accent;
+        }
+        @Override protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
+            int x = getX(), y = getY(), w = getWidth();
+            boolean focused = isHoveredOrFocused();
+            int edge = focused ? 0xffffffff : accent;
+            g.fill(x, y, x+w, y+20, edge);
+            g.fill(x+1, y+1, x+w-1, y+19, focused ? 0xff373156 : 0xff191c36);
+            g.fill(x+1, y+1, x+4, y+19, accent);
+            g.drawCenteredString(Minecraft.getInstance().font, getMessage(), x+w/2+1, y+6, active ? 0xffffffff : 0xff777888);
+        }
+    }
     private void button(String label, int x, int y, int w, Runnable action) {
-        addRenderableWidget(Button.builder(Component.literal(label), b -> action.run()).bounds(x, y, w, 20).build());
+        int accent = switch (label) {
+            case "TikTok", "18+", "Атака" -> 0xffff579f;
+            case "YouTube", "Dota", "Меч" -> 0xffff735f;
+            case "Telegram", "Защита", "Кирка" -> 0xff36d7f4;
+            case "Плюшки", "Топор", "Лопата" -> 0xffbb78ff;
+            case "ОКТОПУС", "Быстрый заряд", "Магазин сахарочка", "Заказать" -> 0xff38e7bd;
+            default -> 0xff7187fa;
+        };
+        addRenderableWidget(new NeonButton(label, x, y, w, accent, action));
     }
     @Override protected void init() {
         int x = width / 2 - 100, y = height / 2 - 100;
@@ -78,15 +103,29 @@ public final class PhoneScreen extends Screen {
     @Override public void render(GuiGraphics g, int mx, int my, float partial) {
         renderBackground(g,mx,my,partial);
         int x=width/2-100, y=height/2-100;
-        g.fill(x,y,x+200,y+196,0xff191620);
-        g.fill(x+4,y+4,x+196,y+192,0xff30263b);
+        // Layered handset, illuminated edge, and a compact status bar.
+        g.fill(x-5,y-5,x+205,y+201,0x66000000);
+        g.fill(x-3,y-3,x+203,y+199,0xff121329);
+        g.fill(x-2,y-2,x+202,y+198,0xff7860bb);
+        g.fill(x,y,x+200,y+196,0xff0b1124);
+        g.fillGradient(x+3,y+3,x+197,y+193,0xff1b1740,0xff102b3a);
+        g.fill(x+72,y+3,x+128,y+7,0xff090d1a);
         var state = PhoneClientState.get();
-        g.drawCenteredString(font, page.equals("home") ? "Телефон · " + state.dopamine() + "%" : pageTitle(),x+100,y+10,0xffe7dbf7);
-        if (page.equals("chat")) {
-            var lines = font.split(Component.literal(state.chat()),180);
+        g.drawString(font,"DF",x+9,y+10,0xff69edec,false);
+        g.drawString(font,state.dopamine()+"%",x+164,y+10,0xff8fffd3,false);
+        g.drawCenteredString(font, page.equals("home") ? "DF PHONE" : pageTitle(),x+100,y+10,0xffffffff);
+        g.fill(x+10,y+24,x+190,y+25,0xff6954a8);
+        if (page.equals("home")) {
+            g.fill(x+10,y+138,x+190,y+161,0xff151f38);
+            g.fill(x+10,y+138,x+12,y+161,0xffff56b5);
+            g.drawString(font,"ТВОЙ МИР  •  ТВОЙ РИТМ",x+18,y+145,0xffeadfff,false);
+            g.drawCenteredString(font,"Выбери приложение",x+100,y+176,0xff98b2d0);
+        } else if (page.equals("chat")) {
+            g.fill(x+9,y+30,x+191,y+135,0xff121d32);
+            var lines = font.split(Component.literal(state.chat()),174);
             int start = Math.max(0,lines.size()-9);
-            for (int i=start;i<lines.size();i++) g.drawString(font,lines.get(i),x+10,y+32+(i-start)*10,0xffeeeeee,false);
-        } else if (!page.equals("home")) {
+            for (int i=start;i<lines.size();i++) g.drawString(font,lines.get(i),x+13,y+35+(i-start)*10,0xffdefbff,false);
+        } else {
             String info = switch (page) {
                 case "adult" -> "Продолжить? Контент не показывается.";
                 case "perks" -> "От 85: выберите до двух предметов.";
@@ -94,8 +133,15 @@ public final class PhoneScreen extends Screen {
                 case "app" -> state.session().isEmpty() ? "Приложение закрыто." : "Осталось: " + state.timer() + " с";
                 default -> "";
             };
-            g.drawWordWrap(font,Component.literal(info),x+10,y+32,180,0xffeeeeee);
-            if (!state.status().isEmpty()) g.drawWordWrap(font,Component.literal(state.status()),x+10,y+120,180,0xfff6d57c);
+            g.drawWordWrap(font,Component.literal(info),x+10,y+32,180,0xffdefaff);
+            if (!state.status().isEmpty() && !page.equals("shop")) {
+                g.fill(x+9,y+118,x+191,y+164,0xaa10172d);
+                g.fill(x+9,y+118,x+11,y+164,0xfff782d1);
+                // Bound long feedback to the available panel, not over the navigation.
+                var lines = font.split(Component.literal(state.status()),174);
+                for (int i=0;i<Math.min(4,lines.size());i++)
+                    g.drawString(font,lines.get(i),x+14,y+122+i*10,0xffffd5ee,false);
+            }
         }
         super.render(g,mx,my,partial);
     }

@@ -62,9 +62,13 @@ public final class DFcraft {
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
     private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ID);
     public static final RegistryObject<Block> FLYER = BLOCKS.register("octopus_flyer", () ->
-        new FlyerBlock(BlockBehaviour.Properties.of().noCollission().instabreak().sound(SoundType.GRASS)));
+        new FlyerBlock(BlockBehaviour.Properties.of().noCollission().instabreak().sound(SoundType.WOOL)));
     public static final RegistryObject<Item> FLYER_ITEM = ITEMS.register("octopus_flyer", () ->
         new BlockItem(FLYER.get(), new Item.Properties()));
+    public static final RegistryObject<Block> OCTOPUS_BANNER = BLOCKS.register("octopus_banner", () ->
+        new OctopusBannerBlock(BlockBehaviour.Properties.of().noCollission().instabreak().sound(SoundType.WOOL)));
+    public static final RegistryObject<Item> OCTOPUS_BANNER_ITEM = ITEMS.register("octopus_banner", () ->
+        new BlockItem(OCTOPUS_BANNER.get(), new Item.Properties()));
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ID);
     public static final RegistryObject<EntityType<DiEntity>> DI = ENTITIES.register("di", () ->
         EntityType.Builder.of(DiEntity::new, MobCategory.CREATURE).sized(0.6f, 1.8f).clientTrackingRange(10).build("di"));
@@ -342,9 +346,10 @@ public final class DFcraft {
 
     @SubscribeEvent public void readFlyer(PlayerInteractEvent.RightClickBlock event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || GreyWorld.inside(p)) return;
-        if (!event.getLevel().getBlockState(event.getPos()).is(FLYER.get())) return;
+        if (!event.getLevel().getBlockState(event.getPos()).is(FLYER.get()) &&
+            !event.getLevel().getBlockState(event.getPos()).is(OCTOPUS_BANNER.get())) return;
         event.setCanceled(true);
-        message(p, "◼ ОКТОПУС: когда привычная лента перестанет радовать, мы будем рядом.");
+        p.displayClientMessage(Component.literal("◼ ОКТОПУС: когда привычная лента перестанет радовать, мы будем рядом."), true);
     }
 
     @SubscribeEvent public void login(PlayerEvent.PlayerLoggedInEvent event) {

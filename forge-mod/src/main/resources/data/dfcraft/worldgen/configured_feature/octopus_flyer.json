@@ -9,8 +9,21 @@
         "type": "minecraft:simple_block",
         "config": {
           "to_place": {
-            "type": "minecraft:simple_state_provider",
-            "state": {"Name": "dfcraft:octopus_flyer"}
+            "type": "minecraft:weighted_state_provider",
+            "entries": [
+              {
+                "data": {
+                  "Name": "dfcraft:octopus_flyer"
+                },
+                "weight": 3
+              },
+              {
+                "data": {
+                  "Name": "dfcraft:octopus_banner"
+                },
+                "weight": 1
+              }
+            ]
           }
         }
       },
@@ -20,8 +33,28 @@
           "predicate": {
             "type": "minecraft:all_of",
             "predicates": [
-              {"type": "minecraft:matching_blocks", "blocks": ["minecraft:air"]},
-              {"type": "minecraft:matching_blocks", "offset": [0, -1, 0], "blocks": ["minecraft:grass_block", "minecraft:dirt", "minecraft:coarse_dirt", "minecraft:podzol", "minecraft:rooted_dirt", "minecraft:moss_block"]}
+              {
+                "type": "minecraft:matching_blocks",
+                "blocks": [
+                  "minecraft:air"
+                ]
+              },
+              {
+                "type": "minecraft:matching_blocks",
+                "offset": [
+                  0,
+                  -1,
+                  0
+                ],
+                "blocks": [
+                  "minecraft:grass_block",
+                  "minecraft:dirt",
+                  "minecraft:coarse_dirt",
+                  "minecraft:podzol",
+                  "minecraft:rooted_dirt",
+                  "minecraft:moss_block"
+                ]
+              }
             ]
           }
         }

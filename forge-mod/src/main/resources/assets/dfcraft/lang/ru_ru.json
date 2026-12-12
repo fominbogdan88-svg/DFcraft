@@ -8,10 +8,11 @@
   "item.dfcraft.surge_shovel": "Лопата заряда",
   "item.dfcraft.surge_hoe": "Мотыга заряда",
   "item.dfcraft.surge_sword": "Меч заряда",
-  "block.dfcraft.octopus_flyer": "Листовка ОКТОПУСА",
+  "block.dfcraft.octopus_flyer": "Ковёр ОКТОПУСА",
   "item.dfcraft.nazar_badge": "Значок ОКТОПУСА",
   "item.dfcraft.surge_netherite_pickaxe": "Незеритовая кирка заряда",
   "item.dfcraft.surge_netherite_axe": "Незеритовый топор заряда",
   "item.dfcraft.surge_netherite_shovel": "Незеритовая лопата заряда",
-  "item.dfcraft.surge_netherite_sword": "Незеритовый меч заряда"
+  "item.dfcraft.surge_netherite_sword": "Незеритовый меч заряда",
+  "block.dfcraft.octopus_banner": "Баннер ОКТОПУСА"
 }
