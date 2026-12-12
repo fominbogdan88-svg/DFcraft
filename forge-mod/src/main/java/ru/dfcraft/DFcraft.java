@@ -198,6 +198,7 @@ public final class DFcraft {
                 message(p, "Музыка остановлена.");
                 return;
             }
+            if (s.getBoolean("spotifyPaused")) return;
             s.putInt("spotifyLease", s.getInt("spotifyLease") - 1);
             int time = s.getInt("sessionTimer") + 1;
             if (time >= 10) {
@@ -330,25 +331,39 @@ public final class DFcraft {
                 if (!s.getString("session").isEmpty() && !s.getString("session").equals("spotify")) {
                     message(p, "Сначала закройте другое приложение."); break;
                 }
-                s.putString("session", "spotify"); s.putInt("sessionTimer", 0); s.putInt("spotifyLease", 20);
+                s.putString("session", "spotify"); s.putInt("sessionTimer", 0); s.putInt("spotifyLease", 20); s.putBoolean("spotifyPaused", false);
                 message(p, "Музыка включена. Зависимость растёт быстрее.");
             }
+            case "spotify_pause" -> {
+                if (s.getString("session").equals("spotify")) {
+                    s.putBoolean("spotifyPaused", true); s.putInt("lipstickLease", 0);
+                    message(p, "Музыка на паузе.");
+                }
+            }
+            case "spotify_resume" -> {
+                if (s.getString("session").equals("spotify") && s.getBoolean("spotifyPaused")) {
+                    s.putBoolean("spotifyPaused", false); s.putInt("spotifyLease", 20);
+                    message(p, "Музыка продолжена.");
+                }
+            }
+            case "lipstick_resume" -> {
+                if (s.getString("session").equals("spotify") && !s.getBoolean("spotifyPaused")) {
+                    s.putInt("lipstickLease", 15); s.putInt("spotifyLease", 20);
+                }
+            }
             case "lipstick_start" -> {
-                if (!s.getString("session").equals("spotify")) break;
+                if (!s.getString("session").equals("spotify") || s.getBoolean("spotifyPaused")) break;
                 s.putInt("lipstickLease", 15); s.putInt("spotifyLease", 20);
                 lipstickFireworks(p);
                 if (s.getInt("lipstickCooldown") <= 0) {
                     s.putInt("lipstickCooldown", 180);
                     s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 5));
                     s.putInt("addiction", Math.min(100, s.getInt("addiction") + 8));
-                    if (!p.hasEffect(MobEffects.MOVEMENT_SPEED)) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 400, 1));
-                    if (!p.hasEffect(MobEffects.DAMAGE_BOOST)) p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 400, 0));
-                    if (!p.hasEffect(MobEffects.DAMAGE_RESISTANCE)) p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 400, 0));
                     message(p, "LIPSTICK: праздничный заряд! Зависимость тоже усилилась.");
                 }
             }
             case "lipstick_heartbeat" -> {
-                if (s.getString("session").equals("spotify") && s.getInt("lipstickLease") > 0) {
+                if (s.getString("session").equals("spotify") && !s.getBoolean("spotifyPaused") && s.getInt("lipstickLease") > 0) {
                     s.putInt("lipstickLease", 15); s.putInt("spotifyLease", 20);
                 }
             }
@@ -356,7 +371,7 @@ public final class DFcraft {
                 if (s.getString("session").equals("spotify")) { s.putInt("lipstickLease", 0); s.putInt("spotifyLease", 20); }
             }
             case "spotify_heartbeat" -> {
-                if (s.getString("session").equals("spotify")) s.putInt("spotifyLease", 20);
+                if (s.getString("session").equals("spotify") && !s.getBoolean("spotifyPaused")) s.putInt("spotifyLease", 20);
             }
             case "spotify_stop" -> {
                 if (s.getString("session").equals("spotify")) {
@@ -561,7 +576,11 @@ public final class DFcraft {
         if (bar != null) bar.setProgress(Math.clamp(s.getInt("dopamine") / 100f, 0f, 1f));
         int ticks = s.getInt("ticks") + 1;
         s.putInt("ticks", ticks);
-        if (s.getString("session").equals("spotify") && s.getInt("lipstickLease") > 0 && !GreyWorld.inside(p) && !NazarArena.inside(p)) {
+        if (s.getString("session").equals("spotify") && !s.getBoolean("spotifyPaused") && s.getInt("lipstickLease") > 0 && !GreyWorld.inside(p) && !NazarArena.inside(p)) {
+            // Three-tick effects expire quickly on pause; never remove another source's effect.
+            if (!p.hasEffect(MobEffects.MOVEMENT_SPEED)) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 3, 1, true, false, true));
+            if (!p.hasEffect(MobEffects.DAMAGE_BOOST)) p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 3, 0, true, false, true));
+            if (!p.hasEffect(MobEffects.DAMAGE_RESISTANCE)) p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 3, 0, true, false, true));
             if (p.tickCount % 30 == 0 && p.onGround() && !p.isShiftKeyDown() && !p.isPassenger() && !p.isInWater() && !p.isInLava() && !p.getAbilities().flying && p.level().isEmptyBlock(p.blockPosition().above(2))) {
                 var motion = p.getDeltaMovement();
                 p.setDeltaMovement(motion.x, 0.42, motion.z);

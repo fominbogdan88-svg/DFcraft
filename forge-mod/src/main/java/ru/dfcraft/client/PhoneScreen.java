@@ -15,6 +15,7 @@ public final class PhoneScreen extends Screen {
     private String page = "home";
     private EditBox input;
     private boolean spotifyMissing;
+    private Button spotifyToggle;
     private PhoneScreen() { super(Component.literal("Телефон")); }
     public static void open() {
         PhoneNetwork.send("sync", "");
@@ -53,7 +54,7 @@ public final class PhoneScreen extends Screen {
             g.drawCenteredString(Minecraft.getInstance().font, getMessage(), x+w/2+(icon != null ? 9 : 1), y+6, active ? 0xffffffff : 0xff777888);
         }
     }
-    private void button(String label, int x, int y, int w, Runnable action) {
+    private Button button(String label, int x, int y, int w, Runnable action) {
         int accent = switch (label) {
             case "TikTok", "18+", "Атака" -> 0xffff579f;
             case "YouTube", "Dota", "Меч" -> 0xffff735f;
@@ -63,11 +64,12 @@ public final class PhoneScreen extends Screen {
             case "OCTOPUS", "Быстрый заряд", "Магазин сахарочка", "Заказать" -> 0xff38e7bd;
             default -> 0xff7187fa;
         };
-        addRenderableWidget(new NeonButton(label, x, y, w, accent, action));
+        return addRenderableWidget(new NeonButton(label, x, y, w, accent, action));
     }
     @Override protected void init() {
         int x = width / 2 - 100, y = height / 2 - 100;
         input = null;
+        spotifyToggle = null;
         if (page.equals("home")) {
             button("TikTok", x+10,y+32,87, () -> { send("tiktok"); go("app"); });
             button("YouTube", x+103,y+32,87, () -> { send("youtube"); go("app"); });
@@ -81,11 +83,10 @@ public final class PhoneScreen extends Screen {
             button("Назад", x+10,y+170,87, () -> { send("cancel"); go("home"); });
             switch (page) {
                 case "spotify" -> {
-                    button("Включить",x+10,y+67,87, () -> {
+                    spotifyToggle = button("Включить",x+10,y+67,180, () -> {
                         spotifyMissing = !SpotifyPlayer.available();
-                        if (!spotifyMissing) send("spotify_start");
+                        if (!spotifyMissing) SpotifyPlayer.toggle();
                     });
-                    button("Выключить",x+103,y+67,87, () -> send("spotify_stop"));
                 }
                 case "adult" -> {
                     button("Да",x+10,y+92,87, () -> { send("yes"); go("app"); });
@@ -133,6 +134,14 @@ public final class PhoneScreen extends Screen {
             }
         }
     }
+    @Override public void tick() {
+        super.tick();
+        if (spotifyToggle != null) {
+            String label = !PhoneClientState.get().session().equals("spotify") ? "Включить" :
+                SpotifyPlayer.paused() ? "Продолжить" : "Пауза";
+            spotifyToggle.setMessage(Component.literal(label).withStyle(ChatFormatting.BOLD));
+        }
+    }
     @Override public void render(GuiGraphics g, int mx, int my, float partial) {
         renderBackground(g,mx,my,partial);
         int x=width/2-100, y=height/2-100;
@@ -174,7 +183,7 @@ public final class PhoneScreen extends Screen {
         } else {
             String info = switch (page) {
                 case "spotify" -> spotifyMissing ? "Треков нет. Добавьте OGG через ресурспак." :
-                    state.session().equals("spotify") ? "Музыка играет. Зависимость растёт." : "Музыка из вашего ресурспака.";
+                    state.session().equals("spotify") ? (SpotifyPlayer.paused() ? "Музыка на паузе." : "Музыка играет. Зависимость растёт.") : "Музыка из вашего ресурспака.";
                 case "adult" -> "Продолжить? Контент не показывается.";
                 case "perks" -> "От 85: выберите до двух предметов.";
                 case "dota" -> state.session().equals("dota") ? "Раунд " + Math.min(3,state.dotaStep()+1) + "/3 · " + state.timer() + " с" : "Матч не запущен.";
