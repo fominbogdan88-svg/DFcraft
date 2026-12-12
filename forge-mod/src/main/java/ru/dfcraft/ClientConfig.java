@@ -13,7 +13,7 @@ public final class ClientConfig {
         builder.push("accessibility");
         GREY_ENABLED = builder.comment("Enable the Grey World colour filter.").define("greyWorldFilter", true);
         GREY_INTENSITY = builder.comment("Filter intensity from 0 to 1.").defineInRange("greyWorldIntensity", 1.0, 0.0, 1.0);
-        COLOR_ENABLED = builder.comment("Enable the vivid high-dopamine filter.").define("highDopamineFilter", true);
+        COLOR_ENABLED = builder.comment("Enable the vivid high-dopamine filter and its night-vision shadow lift.").define("highDopamineFilter", true);
         builder.pop();
         SPEC = builder.build();
     }

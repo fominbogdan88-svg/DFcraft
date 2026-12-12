@@ -8,6 +8,7 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import org.lwjgl.glfw.GLFW;
 import ru.dfcraft.PhoneNetwork;
 
 /** Phone UI; the server decides every result and sends the displayed state. */
@@ -87,7 +88,7 @@ public final class PhoneScreen extends Screen {
         if (page.equals("home")) {
             button("TikTok", x+10,y+32,87, () -> { send("tiktok"); go("app"); });
             button("YouTube", x+103,y+32,87, () -> { send("youtube"); go("app"); });
-            button("Telegram", x+10,y+57,87, () -> go("telegram"));
+            button("Telegram", x+10,y+57,87, () -> go("group"));
             button("18+", x+103,y+57,87, () -> { send("adult"); go("adult"); });
             button("Dota", x+10,y+82,87, () -> { send("dota"); go("dota"); });
             button("Плюшки", x+103,y+82,87, () -> go("perks"));
@@ -103,16 +104,12 @@ public final class PhoneScreen extends Screen {
                 button("Управление", x+10,y+157,180, () -> go("admin"));
         } else {
             button("Назад", x+10,y+170,87, () -> {
-                if (!page.equals("group") && !page.equals("chat") && !page.equals("telegram")) send("cancel");
-                go(page.equals("group") || page.equals("chat") ? "telegram" : "home");
+                if (!page.equals("group")) send("cancel");
+                go("home");
             });
             if (statusDismissVisible)
                 button("×", x+170,y+118,20, () -> send("dismiss_status"));
             switch (page) {
-                case "telegram" -> {
-                    button("дабл воперр",x+10,y+57,180, () -> go("group"));
-                    button("Общий чат",x+10,y+82,180, () -> go("chat"));
-                }
                 case "admin" -> {
                     button("Дофамин −10",x+10,y+46,87, () -> send("admin_dopamine_down"));
                     button("Дофамин +10",x+103,y+46,87, () -> send("admin_dopamine_up"));
@@ -172,30 +169,33 @@ public final class PhoneScreen extends Screen {
                     button("Заказать",x+10,y+92,87, () -> { send("order_yes"); go("app"); });
                     button("Отмена",x+103,y+92,87, () -> { send("order_no"); go("shop"); });
                 }
-                case "chat" -> {
-                    input = new EditBox(font,x+10,y+140,120,20,Component.literal("Сообщение"));
-                    input.setMaxLength(160); addRenderableWidget(input);
-                    button("→",x+135,y+140,55, () -> {
-                        if (input != null && !input.getValue().isBlank()) {
-                            PhoneNetwork.send("chat_message",input.getValue()); input.setValue("");
-                        }
-                    });
-                }
                 case "group" -> {
                     input = new EditBox(font,x+10,y+140,120,20,Component.literal("Написать сообщение"));
                     input.setMaxLength(160); addRenderableWidget(input);
-                    button("→",x+135,y+140,55, () -> {
-                        if (input != null && !input.getValue().isBlank()) {
-                            PhoneNetwork.send("group_message",input.getValue()); input.setValue("");
-                        }
-                    });
+                    input.setFocused(true);
+                    button("→",x+135,y+140,55, this::sendGroupMessage);
                 }
             }
         }
     }
+    private void sendGroupMessage() {
+        if (input == null || !page.equals("group")) return;
+        String text = input.getValue().strip();
+        if (text.isEmpty()) return;
+        PhoneNetwork.send("group_message", text);
+        input.setValue("");
+    }
+    @Override public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        if (page.equals("group") && input != null && input.isFocused() &&
+            (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)) {
+            sendGroupMessage();
+            return true;
+        }
+        return super.keyPressed(keyCode, scanCode, modifiers);
+    }
     private boolean statusPanelVisible() {
         return !PhoneClientState.get().status().isEmpty() && !page.equals("home") && !page.equals("shop") &&
-            !page.equals("admin") && !page.equals("chat") && !page.equals("group") && !page.equals("octopus");
+            !page.equals("admin") && !page.equals("group") && !page.equals("octopus");
     }
     private boolean stopSpotifyButtonVisible() {
         return page.equals("home") && PhoneClientState.get().spotifyActive();
@@ -235,13 +235,12 @@ public final class PhoneScreen extends Screen {
         g.fill(x+10,y+24,x+190,y+25,0xff6954a8);
         if (page.equals("home")) {
 
-        } else if (page.equals("chat") || page.equals("group") || page.equals("octopus")) {
+        } else if (page.equals("group") || page.equals("octopus")) {
             boolean octopus = page.equals("octopus");
             boolean group = page.equals("group");
             if (group) g.drawString(font,"Киберпанк · до +5 дофамина",x+11,y+29,0xffffa8e8,false);
             g.fill(x+9,y+(group ? 42 : 30),x+191,y+(octopus ? 101 : 135),0xff121d32);
-            String conversation = octopus ? state.octopusChat().replace("ОКТОПУС:", "OCTOPUS:") :
-                group ? state.doubleWhopperChat() : state.chat();
+            String conversation = octopus ? state.octopusChat().replace("ОКТОПУС:", "OCTOPUS:") : state.doubleWhopperChat();
             var styled = Component.empty();
             for (String entry : conversation.split("\n", -1)) {
                 int colon = entry.indexOf(": ");
@@ -252,14 +251,16 @@ public final class PhoneScreen extends Screen {
                 styled.append(Component.literal("\n"));
             }
             var lines = font.split(styled,174);
-            int start = Math.max(0,lines.size()-(octopus ? 6 : 9));
+            boolean groupNotice = group && (state.status().startsWith("Подождите. Спам:") || state.status().startsWith("Мьют:"));
+            int visibleLines = octopus ? 6 : groupNotice ? 8 : 9;
+            int start = Math.max(0,lines.size()-visibleLines);
             for (int i=start;i<lines.size();i++) g.drawString(font,lines.get(i),x+13,y+(group ? 47 : 35)+(i-start)*10,
                 octopus ? 0xffb7ffe6 : group ? 0xffffcef5 : 0xffdefbff,false);
+            if (groupNotice) g.drawString(font,state.status(),x+13,y+126,0xffff7089,false);
             if (octopus && state.status().contains("Подождите"))
                 g.drawString(font,"Подождите немного",x+11,y+129,0xffffcbdd,false);
         } else {
             String info = switch (page) {
-                case "telegram" -> "Откройте группу «дабл воперр» или общий чат.";
                 case "nazar" -> state.nazarStartAllowed()
                     ? "Можно начать повторную встречу или ввести ник пригласившего."
                     : "Первая встреча начнётся автоматически; можно присоединиться к активной.";
@@ -273,7 +274,7 @@ public final class PhoneScreen extends Screen {
             };
             g.drawWordWrap(font,Component.literal(info),x+10,y+32,180,0xffdefaff);
             if (!state.status().isEmpty() && !page.equals("shop") && !page.equals("admin") &&
-                !page.equals("chat") && !page.equals("group") && !page.equals("octopus")) {
+                !page.equals("group") && !page.equals("octopus")) {
                 g.fill(x+9,y+118,x+191,y+164,0xaa10172d);
                 g.fill(x+9,y+118,x+11,y+164,0xfff782d1);
                 // Bound long feedback to the available panel, not over the navigation.
@@ -285,8 +286,7 @@ public final class PhoneScreen extends Screen {
         super.render(g,mx,my,partial);
     }
     private String pageTitle() { return switch(page) {
-        case "telegram" -> "Telegram"; case "group" -> "дабл воперр"; case "chat" -> "Общий чат";
-        case "spotify" -> "Spotify"; case "adult" -> "18+"; case "dota" -> "Dota";
+        case "group" -> "дабл воперр"; case "spotify" -> "Spotify"; case "adult" -> "18+"; case "dota" -> "Dota";
         case "admin" -> "Управление"; case "nazar" -> "Назар"; case "perks" -> "Плюшки";
         case "octopus", "shop", "order" -> "OCTOPUS"; default -> "Приложение";
     }; }

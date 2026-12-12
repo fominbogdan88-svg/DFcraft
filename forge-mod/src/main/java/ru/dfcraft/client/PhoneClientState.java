@@ -12,7 +12,7 @@ import ru.dfcraft.PhoneNetwork;
 public final class PhoneClientState {
     private static PhoneNetwork.State current = empty();
     private PhoneClientState() { }
-    private static PhoneNetwork.State empty() { return new PhoneNetwork.State(60, "", "", 0, 0, 0, 0, 0, false, "", "", "", false, false, false, false, false, false, 0, 0, 0); }
+    private static PhoneNetwork.State empty() { return new PhoneNetwork.State(60, "", "", 0, 0, 0, 0, 0, false, "", "", false, false, false, false, false, false, 0, 0, 0); }
     public static void receive(PhoneNetwork.State state) { current = state; }
     public static PhoneNetwork.State get() { return current; }
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent.Post event) {

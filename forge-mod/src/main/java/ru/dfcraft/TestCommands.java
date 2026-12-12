@@ -30,8 +30,11 @@ public final class TestCommands {
     static int resetTimers(CommandSourceStack source, ServerPlayer player) {
         var s = DFcraft.state(player);
         for (String key : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown",
-                "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown", "doubleWhopperCooldown", "octopusChatCooldown", "surgeCooldown"})
+                "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "doubleWhopperCooldown", "octopusChatCooldown", "surgeCooldown"})
             s.putInt(key, 0);
+        s.remove("doubleWhopperMuteUntilMs");
+        s.remove("doubleWhopperSpamWindowStartMs");
+        s.remove("doubleWhopperSpamAttempts");
         s.remove("sessions");
         s.putString("session", ""); s.putInt("sessionTimer", 0);
         s.putBoolean("spotifyActive", false); s.putBoolean("spotifyPaused", false);
