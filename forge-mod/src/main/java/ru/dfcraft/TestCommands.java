@@ -11,7 +11,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 /** Operator-only diagnostics. Normal game events remain server authoritative. */
 public final class TestCommands {
-    private static int value(CommandSourceStack source, ServerPlayer player, String key, int amount, boolean add) {
+    static int value(CommandSourceStack source, ServerPlayer player, String key, int amount, boolean add) {
         var state = DFcraft.state(player);
         int result = Math.clamp((add ? state.getInt(key) : 0) + amount, 0, 100);
         state.putInt(key, result);
@@ -27,7 +27,7 @@ public final class TestCommands {
             ", задержка телефона " + s.getInt("cooldown") + " с"), false);
         return 1;
     }
-    private static int resetTimers(CommandSourceStack source, ServerPlayer player) {
+    static int resetTimers(CommandSourceStack source, ServerPlayer player) {
         var s = DFcraft.state(player);
         for (String key : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown",
                 "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown", "octopusChatCooldown", "surgeCooldown"})

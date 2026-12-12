@@ -313,10 +313,27 @@ public final class DFcraft {
         return 1;
     }
 
+    static int joinNazar(ServerPlayer p, String name) {
+        if (!hasPhone(p) || GreyWorld.inside(p) || NazarArena.inside(p)) return 0;
+        ServerPlayer host = p.getServer().getPlayerList().getPlayerByName(name.strip());
+        if (host == null) { message(p, "Игрок не найден на сервере."); return 0; }
+        return NazarArena.join(p, host);
+    }
+
     static int action(ServerPlayer p, String action) {
         if (GreyWorld.inside(p) || NazarArena.inside(p)) { message(p, "Телефон здесь не работает."); return 0; }
         if (!hasPhone(p)) { message(p, "Нужен телефон в инвентаре."); return 0; }
         CompoundTag s = state(p);
+        if (action.startsWith("admin_")) {
+            if (!OwnerAccess.allowed(p.createCommandSourceStack())) return 0;
+            if (action.equals("admin_reset")) return TestCommands.resetTimers(p.createCommandSourceStack(), p);
+            String key = action.startsWith("admin_dopamine_") ? "dopamine" :
+                action.startsWith("admin_addiction_") ? "addiction" :
+                action.startsWith("admin_views_") ? "views" : "";
+            if (!key.isEmpty() && (action.endsWith("_up") || action.endsWith("_down")))
+                return TestCommands.value(p.createCommandSourceStack(), p, key, action.endsWith("_up") ? 10 : -10, true);
+            return 0;
+        }
         switch (action) {
             case "menu" -> menu(p);
             case "cancel" -> {
@@ -390,6 +407,9 @@ public final class DFcraft {
             case "surge_shovel" -> Surge.request(p, 2);
             case "surge_sword" -> Surge.request(p, 3);
             case "nazar" -> NazarArena.offer(p);
+            case "nazar_start" -> {
+                if (NazarArena.start(p) == 0) message(p, "Встреча недоступна. Нужна зависимость не ниже 70%.");
+            }
             case "dota" -> startSession(p, "dota", 20);
             case "dota_attack" -> playDotaRound(p, s, 0);
             case "dota_defend" -> playDotaRound(p, s, 1);

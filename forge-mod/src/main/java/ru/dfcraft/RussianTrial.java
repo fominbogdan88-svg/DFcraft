@@ -22,12 +22,8 @@ final class RussianTrial {
     };
     private RussianTrial() { }
     static int count() { return QUESTIONS.length; }
-    static void show(ServerPlayer p, int index) {
-        Question q = QUESTIONS[Math.clamp(index, 0, QUESTIONS.length - 1)];
-        p.sendSystemMessage(Component.literal("Кафедра: укажите все ряды, в которых пропущена одна и та же буква.").withStyle(ChatFormatting.AQUA));
-        for (int i = 0; i < q.options().length; i++)
-            p.sendSystemMessage(Component.literal((i + 1) + ") " + q.options()[i]).withStyle(ChatFormatting.YELLOW));
-        p.sendSystemMessage(Component.literal("Введите номера без пробелов, например: /di_answer 245. Порядок не важен."));
+    static String[] options(int index) {
+        return QUESTIONS[Math.clamp(index, 0, QUESTIONS.length - 1)].options().clone();
     }
     static boolean correct(int question, String answer) {
         if (question < 0 || question >= QUESTIONS.length || !answer.matches("[1-5]{1,5}")) return false;

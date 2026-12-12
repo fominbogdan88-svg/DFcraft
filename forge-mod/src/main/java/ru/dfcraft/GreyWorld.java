@@ -173,6 +173,21 @@ public final class GreyWorld {
         return 1;
     }
 
+    static int answer(ServerPlayer p, String choice) {
+        CompoundTag s = DFcraft.state(p);
+        if (!inside(p) || !s.getBoolean("greyActive") || s.getInt("greyStage") != 2 || !near(p, pos(p, 29, 65, 4))) {
+            PhoneNetwork.closeTrial(p); return 0;
+        }
+        if (!RussianTrial.correct(s.getInt("greyQuestion"), choice)) {
+            PhoneNetwork.openTrial(p, RussianTrial.options(s.getInt("greyQuestion")), "Ответ неверный. Попробуйте ещё раз.");
+            return 0;
+        }
+        s.putInt("greyStage", 3);
+        PhoneNetwork.closeTrial(p);
+        exit(p, s);
+        return 1;
+    }
+
     @SubscribeEvent public void commands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("di_return")
             .then(Commands.argument("confirm", StringArgumentType.word()).executes(c -> {
@@ -181,19 +196,8 @@ public final class GreyWorld {
                 return 1;
             })));
         event.getDispatcher().register(Commands.literal("di_answer")
-            .then(Commands.argument("choice", StringArgumentType.word()).executes(c -> {
-                ServerPlayer p = c.getSource().getPlayerOrException();
-                CompoundTag s = DFcraft.state(p);
-                if (!inside(p) || !s.getBoolean("greyActive") || s.getInt("greyStage") != 2 || !near(p, pos(p, 29, 65, 4))) {
-                    say(p, "Сначала найдите три лампы и подойдите к кафедре."); return 0;
-                }
-                if (!RussianTrial.correct(s.getInt("greyQuestion"), StringArgumentType.getString(c, "choice"))) {
-                    say(p, "Ответ неверный. Попробуйте ещё раз у кафедры."); return 0;
-                }
-                s.putInt("greyStage", 3);
-                exit(p, s);
-                return 1;
-            })));
+            .then(Commands.argument("choice", StringArgumentType.word()).executes(c ->
+                answer(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "choice")))));
         event.getDispatcher().register(Commands.literal("dfcraft_admin").requires(OwnerAccess::allowed)
             .then(Commands.literal("escape").then(Commands.argument("player", EntityArgument.player())
                 .executes(c -> {
@@ -291,7 +295,7 @@ public final class GreyWorld {
             }
         }
         if (clicked.equals(pos(p, 29, 65, 4)) && s.getInt("greyStage") == 2 && near(p, clicked)) {
-            RussianTrial.show(p, s.getInt("greyQuestion"));
+            PhoneNetwork.openTrial(p, RussianTrial.options(s.getInt("greyQuestion")), "");
         } else if (clicked.equals(pos(p, 29, 65, 4)) && s.getInt("greyStage") >= 3 && near(p, clicked)) {
             exit(p, s);
         }

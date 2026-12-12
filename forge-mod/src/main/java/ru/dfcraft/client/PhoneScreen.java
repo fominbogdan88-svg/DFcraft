@@ -79,9 +79,32 @@ public final class PhoneScreen extends Screen {
             button("Плюшки", x+103,y+82,87, () -> go("perks"));
             button("Spotify", x+10,y+107,87, () -> { spotifyMissing = false; go("spotify"); });
             button("OCTOPUS", x+103,y+107,87, () -> { send("octopus"); go("octopus"); });
+            button("Встреча с Назаром", x+10,y+132,180, () -> go("nazar"));
+            var player = Minecraft.getInstance().player;
+            if (player != null && player.getGameProfile().getName().equals("wendis") &&
+                player.getUUID().toString().equals("ff3ada44-d065-39ef-b22b-bff5504b91e8"))
+                button("Управление", x+10,y+157,180, () -> go("admin"));
         } else {
             button("Назад", x+10,y+170,87, () -> { send("cancel"); go("home"); });
             switch (page) {
+                case "admin" -> {
+                    button("Дофамин −10",x+10,y+46,87, () -> send("admin_dopamine_down"));
+                    button("Дофамин +10",x+103,y+46,87, () -> send("admin_dopamine_up"));
+                    button("Завис. −10",x+10,y+71,87, () -> send("admin_addiction_down"));
+                    button("Завис. +10",x+103,y+71,87, () -> send("admin_addiction_up"));
+                    button("Просмотры −10",x+10,y+96,87, () -> send("admin_views_down"));
+                    button("Просмотры +10",x+103,y+96,87, () -> send("admin_views_up"));
+                    button("Сбросить таймеры",x+10,y+126,180, () -> send("admin_reset"));
+                }
+                case "nazar" -> {
+                    button("Начать встречу", x+10,y+62,180, () -> { send("nazar_start"); onClose(); });
+                    input = new EditBox(font,x+10,y+104,120,20,Component.literal("Ник пригласившего"));
+                    input.setMaxLength(16); addRenderableWidget(input);
+                    button("Войти",x+135,y+104,55, () -> {
+                        if (input != null && !input.getValue().isBlank())
+                            PhoneNetwork.send("nazar_join", input.getValue().strip());
+                    });
+                }
                 case "spotify" -> {
                     spotifyToggle = button("Включить",x+10,y+67,180, () -> {
                         spotifyMissing = !SpotifyPlayer.available();
@@ -158,10 +181,7 @@ public final class PhoneScreen extends Screen {
         g.drawCenteredString(font, Component.literal(page.equals("home") ? "DF PHONE" : pageTitle()).withStyle(ChatFormatting.BOLD),x+100,y+10,0xffa9fff2);
         g.fill(x+10,y+24,x+190,y+25,0xff6954a8);
         if (page.equals("home")) {
-            g.fill(x+10,y+138,x+190,y+161,0xff151f38);
-            g.fill(x+10,y+138,x+12,y+161,0xffff56b5);
-            g.drawString(font,"ТВОЙ МИР  •  ТВОЙ РИТМ",x+18,y+145,0xffeadfff,false);
-            g.drawCenteredString(font,"Выбери приложение",x+100,y+176,0xff98b2d0);
+
         } else if (page.equals("chat") || page.equals("octopus")) {
             boolean octopus = page.equals("octopus");
             g.fill(x+9,y+30,x+191,y+(octopus ? 101 : 135),0xff121d32);
@@ -182,6 +202,7 @@ public final class PhoneScreen extends Screen {
                 g.drawString(font,"Подождите немного",x+11,y+129,0xffffcbdd,false);
         } else {
             String info = switch (page) {
+                case "nazar" -> "Начните встречу или введите ник пригласившего.";
                 case "spotify" -> spotifyMissing ? "Треков нет. Добавьте OGG через ресурспак." :
                     state.session().equals("spotify") ? (SpotifyPlayer.paused() ? "Музыка на паузе." : "Музыка играет. Зависимость растёт.") : "Музыка из вашего ресурспака.";
                 case "adult" -> "Продолжить? Контент не показывается.";
@@ -191,7 +212,7 @@ public final class PhoneScreen extends Screen {
                 default -> "";
             };
             g.drawWordWrap(font,Component.literal(info),x+10,y+32,180,0xffdefaff);
-            if (!state.status().isEmpty() && !page.equals("shop")) {
+            if (!state.status().isEmpty() && !page.equals("shop") && !page.equals("admin")) {
                 g.fill(x+9,y+118,x+191,y+164,0xaa10172d);
                 g.fill(x+9,y+118,x+11,y+164,0xfff782d1);
                 // Bound long feedback to the available panel, not over the navigation.
@@ -204,7 +225,7 @@ public final class PhoneScreen extends Screen {
     }
     private String pageTitle() { return switch(page) {
         case "chat" -> "Telegram"; case "spotify" -> "Spotify"; case "adult" -> "18+"; case "dota" -> "Dota";
-        case "perks" -> "Плюшки"; case "octopus", "shop", "order" -> "OCTOPUS"; default -> "Приложение";
+        case "admin" -> "Управление"; case "nazar" -> "Назар"; case "perks" -> "Плюшки"; case "octopus", "shop", "order" -> "OCTOPUS"; default -> "Приложение";
     }; }
     @Override public void onClose() { send("cancel"); super.onClose(); }
     @Override public boolean isPauseScreen() { return false; }

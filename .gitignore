@@ -1,8 +1,7 @@
-# User-provided music and locally generated packs must not be published in Git.
+# Generated packs and source downloads are kept outside the repository.
 /google_drive/
 /DFcraft-music-private.zip
 /music-pack-work/
 
 /personal-music-integration.zip
-/forge-mod/src/main/resources/assets/dfcraft/sounds/music/*.ogg
 /DFcraft-with-music.jar

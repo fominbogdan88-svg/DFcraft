@@ -95,13 +95,11 @@ public final class NazarArena {
         if (!rememberAndMove(p,arena,host,n.getUUID())) { n.discard(); return 0; }
         for (ServerPlayer other : p.getServer().getPlayerList().getPlayers()) {
             if (other == p) continue;
-            other.sendSystemMessage(Component.literal(p.getGameProfile().getName()+" приглашает в бой с Назаром. ")
-                .append(Component.literal("[Присоединиться]").withStyle(style -> style.withClickEvent(
-                    new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/nazar join "+p.getGameProfile().getName())))));
+            other.sendSystemMessage(Component.literal(p.getGameProfile().getName()+" приглашает в бой с Назаром. Откройте телефон → Встреча с Назаром и введите ник пригласившего."));
         }
         return 1;
     }
-    private static int join(ServerPlayer p, ServerPlayer host) {
+    static int join(ServerPlayer p, ServerPlayer host) {
         if (p == host || GreyWorld.inside(p) || inside(p) || DFcraft.state(p).getBoolean("nazarActive")) {
             say(p, "Нельзя присоединиться к этой встрече сейчас."); return 0;
         }
