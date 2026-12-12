@@ -9,7 +9,6 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraftforge.common.ForgeHooks;
-import net.minecraftforge.common.util.FakePlayer;
 import net.minecraftforge.event.level.BlockEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -71,7 +70,7 @@ public final class OreHistory extends SavedData {
         if (value == 0) return;
         // Remove provenance even for creative/fake players so the saved set doesn't retain stale positions.
         boolean wasPlaced = of(level).consumeMark(event.getPos());
-        if (wasPlaced || !(event.getPlayer() instanceof ServerPlayer player) || player instanceof FakePlayer ||
+        if (wasPlaced || !(event.getPlayer() instanceof ServerPlayer player) || level.getServer().getPlayerList().getPlayer(player.getUUID()) != player ||
             player.isCreative() || player.isSpectator() || GreyWorld.inside(player) ||
             !ForgeHooks.isCorrectToolForDrops(event.getState(), player)) return;
         DFcraft.naturalReward(player, value);

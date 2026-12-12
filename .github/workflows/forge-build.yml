@@ -1,0 +1,56 @@
+name: Build Forge mod
+
+on:
+  push:
+    paths:
+      - 'forge-mod/**'
+      - '.github/workflows/forge-build.yml'
+  pull_request:
+    paths:
+      - 'forge-mod/**'
+      - '.github/workflows/forge-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build Minecraft Forge 1.21.1 mod
+        working-directory: forge-mod
+        shell: bash
+        run: |
+          set +e
+          ./gradlew --no-daemon build 2>&1 | tee build.log
+          result=${PIPESTATUS[0]}
+          if [ "$result" -ne 0 ]; then
+            python3 - <<'PYTHON'
+          from pathlib import Path
+          lines = Path('build.log').read_text(errors='replace').splitlines()
+          marked = [i for i, line in enumerate(lines) if 'error:' in line or 'What went wrong:' in line or 'FAILURE:' in line]
+          blocks = []
+          for i in marked[:8]:
+              blocks.append(' | '.join(lines[i:min(i + 4, len(lines))]))
+          if not blocks:
+              blocks = [' | '.join(lines[-30:])]
+          for line in blocks:
+              encoded = line[:5000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print(f'::error title=Forge build::{encoded}')
+          PYTHON
+          fi
+          exit "$result"
+      - name: Upload built mod JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: dfcraft-forge-1.21.1
+          path: forge-mod/build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 14
