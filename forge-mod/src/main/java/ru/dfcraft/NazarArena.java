@@ -29,6 +29,7 @@ import java.util.UUID;
 
 /** Separate opt-in arena. Trial rooms and player data never share global counters. */
 public final class NazarArena {
+    static final int REQUIRED_ADDICTION = 90;
     private static final ResourceKey<Level> DIMENSION = ResourceKey.create(Registries.DIMENSION,
         ResourceLocation.fromNamespaceAndPath("dfcraft", "nazar_arena"));
     static boolean inside(ServerPlayer p) { return p.level().dimension().equals(DIMENSION); }
@@ -47,7 +48,7 @@ public final class NazarArena {
     static void offer(ServerPlayer p) {
         CompoundTag s = DFcraft.state(p);
         if (GreyWorld.inside(p) || inside(p) || s.getBoolean("nazarActive")) { say(p, "Встреча сейчас недоступна."); return; }
-        if (s.getInt("addiction") < 70) { say(p, "◼ OCTOPUS: пока у нас нет для вас особого предложения."); return; }
+        if (s.getInt("addiction") < REQUIRED_ADDICTION) { say(p, "◼ OCTOPUS: пока у нас нет для вас особого предложения."); return; }
         p.sendSystemMessage(Component.literal("◼ OCTOPUS: посетить закрытый офис? ").append(Component.literal("[Начать встречу]")
             .withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/nazar start")))));
     }
@@ -80,7 +81,7 @@ public final class NazarArena {
     }
     static int start(ServerPlayer p) {
         CompoundTag s = DFcraft.state(p);
-        if (GreyWorld.inside(p) || inside(p) || s.getBoolean("nazarActive") || s.getInt("addiction") < 70) return 0;
+        if (GreyWorld.inside(p) || inside(p) || s.getBoolean("nazarActive") || s.getInt("addiction") < REQUIRED_ADDICTION) return 0;
         ServerLevel arena = p.getServer().getLevel(DIMENSION);
         if (arena == null) { say(p, "Офис сейчас недоступен."); return 0; }
         UUID host = p.getUUID();
@@ -203,7 +204,7 @@ public final class NazarArena {
         if (p.tickCount % 20 == 0 && !s.getBoolean("nazarAutoEncountered")) {
             boolean eligible = !s.getBoolean("freedom") && !s.getBoolean("nazarActive") &&
                 !p.isCreative() && !p.isSpectator() && p.isAlive() &&
-                p.level().dimension().equals(Level.OVERWORLD) && s.getInt("addiction") >= 70;
+                p.level().dimension().equals(Level.OVERWORLD) && s.getInt("addiction") >= REQUIRED_ADDICTION;
             if (!eligible) s.putInt("nazarAutoSeconds", 0);
             else {
                 int elapsed = s.getInt("nazarAutoSeconds") + 1;

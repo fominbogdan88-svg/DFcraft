@@ -426,7 +426,7 @@ public final class DFcraft {
             case "surge_sword" -> Surge.request(p, 3);
             case "nazar" -> NazarArena.offer(p);
             case "nazar_start" -> {
-                if (NazarArena.start(p) == 0) message(p, "Встреча недоступна. Нужна зависимость не ниже 70%.");
+                if (NazarArena.start(p) == 0) message(p, "Встреча недоступна. Нужна зависимость не ниже " + NazarArena.REQUIRED_ADDICTION + "%.");
             }
             case "dota" -> startSession(p, "dota", 20);
             case "dota_attack" -> playDotaRound(p, s, 0);

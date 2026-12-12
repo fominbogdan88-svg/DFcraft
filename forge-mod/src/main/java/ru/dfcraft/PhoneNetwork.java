@@ -72,7 +72,7 @@ public final class PhoneNetwork {
         var s = DFcraft.state(p);
         CHANNEL.send(new State(s.getBoolean("freedom") ? -1 : s.getInt("dopamine"), s.getString("phoneStatus"), s.getString("session"),
             s.getInt("sessionTimer"), s.getInt("cooldown"), s.getInt("views"), s.getInt("dotaChoice"),
-            s.getInt("dotaStep"), s.getBoolean("dotaCompleted"), s.getString("phoneChat"), s.getString("octopusChat"), s.getInt("addiction") >= 70, s.getBoolean("spotifyPaused"), s.getBoolean("diBargain"), s.getInt("sugarVisionSeconds") > 0),
+            s.getInt("dotaStep"), s.getBoolean("dotaCompleted"), s.getString("phoneChat"), s.getString("octopusChat"), s.getInt("addiction") >= NazarArena.REQUIRED_ADDICTION, s.getBoolean("spotifyPaused"), s.getBoolean("diBargain"), s.getInt("sugarVisionSeconds") > 0),
             PacketDistributor.PLAYER.with(p));
     }
 }
