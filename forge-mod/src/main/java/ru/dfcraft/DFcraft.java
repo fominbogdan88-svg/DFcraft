@@ -62,6 +62,7 @@ public final class DFcraft {
         context.getModEventBus().addListener(this::attributes);
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(new GreyWorld());
+        MinecraftForge.EVENT_BUS.register(new OreHistory());
     }
 
     private void attributes(EntityAttributeCreationEvent event) {
@@ -309,6 +310,15 @@ public final class DFcraft {
             event.getEntity().getPersistentData().put(DATA, event.getOriginal().getPersistentData().getCompound(DATA).copy());
     }
 
+    static void naturalReward(ServerPlayer p, int amount) {
+        CompoundTag s = state(p);
+        int available = Math.max(0, 12 - s.getInt("naturalTotal"));
+        int credited = Math.min(available, amount);
+        if (credited == 0) return;
+        s.putInt("naturalTotal", s.getInt("naturalTotal") + credited);
+        s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + credited));
+    }
+
     // The finish event is fired after actual consumption, not when eating starts.
     @SubscribeEvent public void food(LivingEntityUseItemEvent.Finish event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || p.isCreative() || p.isSpectator() || GreyWorld.inside(p)) return;
@@ -328,7 +338,7 @@ public final class DFcraft {
               item.is(Items.SHIELD) || item.is(Items.BOOKSHELF))) return;
         CompoundTag s = state(p);
         if (s.getInt("craftCooldown") > 0) return;
-        s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 1));
+        naturalReward(p, 1);
         s.putInt("craftCooldown", 15);
     }
 
@@ -365,6 +375,9 @@ public final class DFcraft {
             if (s.getInt(timer) > 0) s.putInt(timer, s.getInt(timer) - 1);
         deliverOrder(p, s);
         advanceSession(p, s);
+        int naturalWindow = s.getInt("naturalWindow") + 1;
+        if (naturalWindow >= 60) { naturalWindow = 0; s.putInt("naturalTotal", 0); }
+        s.putInt("naturalWindow", naturalWindow);
         int seconds = s.getInt("seconds") + 1;
         if (seconds >= 30) seconds = 0;
         s.putInt("seconds", seconds);
