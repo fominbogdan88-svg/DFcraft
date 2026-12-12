@@ -100,34 +100,37 @@ public final class GreyWorld {
         player.connection.send(new ClientboundSetTitleTextPacket(Component.literal("ДОФАМИНОВАЯ ЯМА")));
     }
     private static boolean apparition(ServerPlayer p, int stage) {
+        // Prefer a visible location at the intended distance; if the terrain blocks it,
+        // search progressively closer safe ground, including behind the player.
+        double[] distances = stage == 0 ? new double[]{24, 18, 12} :
+            stage == 1 ? new double[]{14, 10, 8} : new double[]{6, 5};
         ServerLevel level = (ServerLevel)p.level();
-        // Each successful sighting gets closer; do not generate or force-load chunks.
-        double minimum = stage == 0 ? 24 : stage == 1 ? 14 : 5;
-        double spread = stage == 0 ? 8 : stage == 1 ? 7 : 4;
         var look = p.getLookAngle();
         double forward = Math.atan2(look.z, look.x);
-        for (int attempt = 0; attempt < 64; attempt++) {
-            // Prefer the area the player is looking at, not a random point behind them.
-            double angle = forward + (p.getRandom().nextDouble() - 0.5) * Math.PI / 2;
-            double radius = minimum + p.getRandom().nextDouble() * spread;
-            int x = (int)Math.floor(p.getX() + Math.cos(angle) * radius);
-            int z = (int)Math.floor(p.getZ() + Math.sin(angle) * radius);
-            for (int dy = -8; dy <= 8; dy++) {
-                BlockPos spawn = new BlockPos(x, (int)Math.floor(p.getY()) + dy, z);
-                if (!level.hasChunkAt(spawn) || !level.getWorldBorder().isWithinBounds(spawn) || !level.isEmptyBlock(spawn) ||
-                    !level.isEmptyBlock(spawn.above()) || !level.getBlockState(spawn.below()).blocksMotion()) continue;
-                DiEntity di = DFcraft.DI.get().create(level);
-                if (di == null) return false;
-                di.configure(p, stage);
-                float yaw = (float)(Math.atan2(p.getZ() - (z + .5), p.getX() - (x + .5)) * 180.0 / Math.PI) - 90;
-                di.moveTo(x + .5, spawn.getY(), z + .5, yaw, 0);
-                if (!p.hasLineOfSight(di)) continue;
-                di.setYHeadRot(yaw);
-                if (!level.addFreshEntity(di)) return false;
-                // Only the player whose apparition it is hears the cue.
-                p.playNotifySound(SoundEvents.ENDERMAN_STARE, SoundSource.AMBIENT,
-                    stage == 0 ? 0.22f : stage == 1 ? 0.30f : 0.38f, stage == 0 ? 0.65f : 0.80f);
-                return true;
+        for (int pass = 0; pass < distances.length; pass++) {
+            for (int attempt = 0; attempt < 32; attempt++) {
+                double arc = pass == 0 ? Math.PI / 2 : Math.PI * 2;
+                double angle = forward + (p.getRandom().nextDouble() - 0.5) * arc;
+                double radius = distances[pass] + p.getRandom().nextDouble() * (pass == 0 ? 6 : 3);
+                int x = (int)Math.floor(p.getX() + Math.cos(angle) * radius);
+                int z = (int)Math.floor(p.getZ() + Math.sin(angle) * radius);
+                for (int dy = -8; dy <= 8; dy++) {
+                    BlockPos spawn = new BlockPos(x, (int)Math.floor(p.getY()) + dy, z);
+                    if (!level.hasChunkAt(spawn) || !level.getWorldBorder().isWithinBounds(spawn) ||
+                        !level.isEmptyBlock(spawn) || !level.isEmptyBlock(spawn.above()) ||
+                        !level.getBlockState(spawn.below()).blocksMotion()) continue;
+                    DiEntity di = DFcraft.DI.get().create(level);
+                    if (di == null) return false;
+                    di.configure(p, stage);
+                    float yaw = (float)(Math.atan2(p.getZ() - (z + .5), p.getX() - (x + .5)) * 180.0 / Math.PI) - 90;
+                    di.moveTo(x + .5, spawn.getY(), z + .5, yaw, 0);
+                    if (!level.noCollision(di) || (pass < distances.length - 1 && !p.hasLineOfSight(di))) continue;
+                    di.setYHeadRot(yaw);
+                    if (!level.addFreshEntity(di)) continue;
+                    p.playNotifySound(SoundEvents.ENDERMAN_STARE, SoundSource.AMBIENT,
+                        stage == 0 ? 0.22f : stage == 1 ? 0.30f : 0.38f, stage == 0 ? 0.65f : 0.80f);
+                    return true;
+                }
             }
         }
         return false;
@@ -264,7 +267,7 @@ public final class GreyWorld {
                     boolean seen = apparition(p, stage);
                     if (seen) s.putInt("diApproachStage", Math.min(2, stage + 1));
                     // Retry promptly if terrain or unloaded chunks prevented a sighting.
-                    s.putInt("diGlimpse", seen ? 7 : 2);
+                    s.putInt("diGlimpse", seen ? 4 : 1);
                 } else s.putInt("diGlimpse", glimpse - 1);
             } else {
                 s.putInt("diGlimpse", 0);
@@ -275,7 +278,12 @@ public final class GreyWorld {
                 return;
             }
             int countdown = s.getInt("diCountdown");
-            if (countdown <= 0) { s.putInt("diCountdown", 3); return; }
+            if (countdown <= 0) {
+                // Allow time for the distant and closer sightings when zero is reached suddenly;
+                // do not wait forever if the surroundings cannot fit an entity.
+                s.putInt("diCountdown", s.getInt("diApproachStage") < 2 ? 12 : 3);
+                return;
+            }
             if (countdown > 1) s.putInt("diCountdown", countdown - 1);
             else { s.putInt("diCountdown", 0); enter(p, s); }
             return;
