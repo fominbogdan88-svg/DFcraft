@@ -19,7 +19,7 @@ import ru.dfcraft.PhoneNetwork;
 /** Local resource-pack player. Server state and reward timers remain server-side. */
 @Mod.EventBusSubscriber(modid = DFcraft.ID, value = Dist.CLIENT)
 public final class SpotifyPlayer {
-    private static final ResourceLocation GREY = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_world");
+    private static final ResourceLocation GREY = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_pit");
     private static SoundInstance playing;
     private static Boolean pendingPause, channelPaused;
     private static int warmup, heartbeat, previous = -1;

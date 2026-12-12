@@ -21,7 +21,7 @@ public final class GreyWorldEffect {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final ResourceLocation GREY = ResourceLocation.fromNamespaceAndPath("dfcraft", "shaders/post/grey_world.json");
     private static final ResourceLocation COLOR = ResourceLocation.fromNamespaceAndPath("dfcraft", "shaders/post/color_world.json");
-    private static final ResourceLocation DIMENSION = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_world");
+    private static final ResourceLocation DIMENSION = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_pit");
     private static PostChain chain;
     private static ResourceLocation loaded;
     private static ResourceLocation failed;

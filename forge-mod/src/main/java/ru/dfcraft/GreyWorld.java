@@ -9,6 +9,9 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
+import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -32,9 +35,11 @@ import java.util.UUID;
 /** Server-authoritative first implementation of the isolated grey-world trial. */
 public final class GreyWorld {
     static final ResourceKey<Level> DIMENSION = ResourceKey.create(Registries.DIMENSION,
+        ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_pit"));
+    private static final ResourceKey<Level> LEGACY = ResourceKey.create(Registries.DIMENSION,
         ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_world"));
 
-    static boolean inside(Player player) { return player.level().dimension().equals(DIMENSION); }
+    static boolean inside(Player player) { return player.level().dimension().equals(DIMENSION) || player.level().dimension().equals(LEGACY); }
     private static void say(ServerPlayer p, String text) { p.sendSystemMessage(Component.literal(text)); }
     private static int originX(UUID id) { return ((int)(id.getMostSignificantBits() & 0x3ffffL) - 131072) * 64; }
     private static int originZ(UUID id) { return ((int)(id.getLeastSignificantBits() & 0x3ffffL) - 131072) * 64; }
@@ -43,32 +48,32 @@ public final class GreyWorld {
     }
     private static boolean near(ServerPlayer p, BlockPos b) { return p.distanceToSqr(b.getX() + .5, b.getY() + .5, b.getZ() + .5) < 16; }
 
-    private static void build(ServerLevel level, ServerPlayer player) {
-        // The dimension is void: each player's area is generated only on first entry.
-        int ox = originX(player.getUUID()), oz = originZ(player.getUUID());
-        for (int x = 0; x <= 32; x++) for (int z = 0; z <= 8; z++) for (int y = 64; y <= 70; y++) {
-            boolean boundary = x == 0 || x == 32 || z == 0 || z == 8 || y == 64 || y == 70 || x == 8 || x == 24;
-            level.setBlockAndUpdate(new BlockPos(ox + x, y, oz + z),
-                boundary ? Blocks.GRAY_CONCRETE.defaultBlockState() : Blocks.AIR.defaultBlockState());
+    private static final int[] LECTERN_X = {8, 16, 24};
+
+    private static void prepare(ServerLevel level, ServerPlayer player, CompoundTag s) {
+        // Safety floor for existing/generated chunks; the new dimension itself is flat.
+        for (int x = 0; x <= 31; x++) for (int z = 0; z <= 8; z++) {
+            level.setBlockAndUpdate(pos(player, x, 64, z), Blocks.GRAY_CONCRETE.defaultBlockState());
+            for (int y = 65; y <= 67; y++) level.setBlockAndUpdate(pos(player, x, y, z), Blocks.AIR.defaultBlockState());
         }
-        // Alternating openings create a traversable zig-zag maze rather than a straight corridor.
-        for (int x : new int[]{11, 15, 19, 22}) {
-            int opening = (x == 11 || x == 19) ? 6 : 2;
-            for (int z = 1; z < 8; z++) if (z != opening)
-                for (int y = 65; y < 70; y++)
-                    level.setBlockAndUpdate(pos(player, x, y, z), Blocks.GRAY_CONCRETE.defaultBlockState());
+        for (int x : LECTERN_X) level.setBlockAndUpdate(pos(player, x, 65, 4), Blocks.LECTERN.defaultBlockState());
+        int[] pool = new int[RussianTrial.count()];
+        for (int i = 0; i < pool.length; i++) pool[i] = i;
+        for (int i = 0; i < 3; i++) {
+            int j = i + player.getRandom().nextInt(pool.length - i);
+            int tmp = pool[i]; pool[i] = pool[j]; pool[j] = tmp;
+            s.putInt("greyQuestion" + i, pool[i]);
         }
-        level.setBlockAndUpdate(pos(player, 4, 65, 4), Blocks.IRON_BLOCK.defaultBlockState());
-        level.setBlockAndUpdate(pos(player, 12, 65, 2), Blocks.REDSTONE_LAMP.defaultBlockState());
-        level.setBlockAndUpdate(pos(player, 16, 65, 6), Blocks.REDSTONE_LAMP.defaultBlockState());
-        level.setBlockAndUpdate(pos(player, 21, 65, 2), Blocks.REDSTONE_LAMP.defaultBlockState());
-        level.setBlockAndUpdate(pos(player, 29, 65, 4), Blocks.LECTERN.defaultBlockState());
-        // Fixed lighting is supplied by a few ceiling blocks; no client-side shader is required.
-        for (int x = 3; x < 32; x += 5) level.setBlockAndUpdate(pos(player, x, 70, 4), Blocks.SEA_LANTERN.defaultBlockState());
+        s.putInt("greySolved", 0);
+        s.putInt("greySelected", -1);
+        s.putInt("greyStage", 0);
+        s.putInt("greyBuildVersion", 3);
+        s.putInt("greyDiTimer", 0);
     }
-    private static void door(ServerLevel level, ServerPlayer p, int x) {
-        level.setBlockAndUpdate(pos(p, x, 65, 4), Blocks.AIR.defaultBlockState());
-        level.setBlockAndUpdate(pos(p, x, 66, 4), Blocks.AIR.defaultBlockState());
+    private static void title(ServerPlayer player) {
+        player.connection.send(new ClientboundSetTitlesAnimationPacket(10, 80, 20));
+        player.connection.send(new ClientboundSetSubtitleTextPacket(Component.literal("Решите три задания, чтобы вернуться")));
+        player.connection.send(new ClientboundSetTitleTextPacket(Component.literal("ДОФАМИНОВАЯ ЯМА")));
     }
     private static boolean apparition(ServerPlayer p, int stage) {
         ServerLevel level = (ServerLevel)p.level();
@@ -107,11 +112,6 @@ public final class GreyWorld {
     private static void enter(ServerPlayer p, CompoundTag state) {
         ServerLevel grey = p.getServer().getLevel(DIMENSION);
         if (grey == null) return;
-        if (state.getInt("greyBuildVersion") < 2) {
-            build(grey, p);
-            state.putBoolean("greyBuilt", true);
-            state.putInt("greyBuildVersion", 2);
-        }
         state.putString("returnDimension", p.level().dimension().location().toString());
         state.putDouble("returnX", p.getX());
         state.putDouble("returnY", p.getY());
@@ -119,22 +119,13 @@ public final class GreyWorld {
         state.putFloat("returnYaw", p.getYRot());
         state.putFloat("returnPitch", p.getXRot());
         state.putBoolean("greyActive", true);
-        state.putInt("greyStage", 0);
-        state.putInt("greyQuestion", p.getRandom().nextInt(RussianTrial.count()));
-        state.putInt("greyLamps", 0);
-        state.putInt("greySit", 0);
+        prepare(grey, p, state);
         state.putString("session", "");
         state.putInt("sessionTimer", 0);
-        // Reset the reusable room after a previous completed trial.
-        grey.setBlockAndUpdate(pos(p, 8, 65, 4), Blocks.GRAY_CONCRETE.defaultBlockState());
-        grey.setBlockAndUpdate(pos(p, 8, 66, 4), Blocks.GRAY_CONCRETE.defaultBlockState());
-        grey.setBlockAndUpdate(pos(p, 24, 65, 4), Blocks.GRAY_CONCRETE.defaultBlockState());
-        grey.setBlockAndUpdate(pos(p, 24, 66, 4), Blocks.GRAY_CONCRETE.defaultBlockState());
-        for (int[] lamp : new int[][]{{12,2},{16,6},{21,2}})
-            grey.setBlockAndUpdate(pos(p, lamp[0], 65, lamp[1]), Blocks.REDSTONE_LAMP.defaultBlockState());
         boolean moved = p.teleportTo(grey, pos(p, 3, 65, 4).getX() + .5, 65, pos(p, 3, 65, 4).getZ() + .5,
             Set.of(), p.getYRot(), p.getXRot());
         if (!moved) state.putBoolean("greyActive", false);
+        else title(p);
     }
     private static boolean relocate(ServerPlayer p, CompoundTag s) {
         ResourceLocation id = ResourceLocation.tryParse(s.getString("returnDimension"));
@@ -154,7 +145,7 @@ public final class GreyWorld {
         return true;
     }
     private static void exit(ServerPlayer p, CompoundTag s) {
-        if (!inside(p) || !s.getBoolean("greyActive") || s.getInt("greyStage") < 3 || !near(p, pos(p, 29, 65, 4))) return;
+        if (!p.level().dimension().equals(DIMENSION) || !s.getBoolean("greyActive") || s.getInt("greySolved") != 7) return;
         if (!relocate(p, s)) return;
         s.putInt("addiction", 0);
         s.putInt("phoneGrowStage", 0);
@@ -179,16 +170,26 @@ public final class GreyWorld {
 
     static int answer(ServerPlayer p, String choice) {
         CompoundTag s = DFcraft.state(p);
-        if (!inside(p) || !s.getBoolean("greyActive") || s.getInt("greyStage") != 2 || !near(p, pos(p, 29, 65, 4))) {
+        int selected = s.getInt("greySelected");
+        if (!p.level().dimension().equals(DIMENSION) || !s.getBoolean("greyActive") ||
+            selected < 0 || selected >= 3 || (s.getInt("greySolved") & (1 << selected)) != 0 ||
+            !near(p, pos(p, LECTERN_X[selected], 65, 4))) {
             PhoneNetwork.closeTrial(p); return 0;
         }
-        if (!RussianTrial.correct(s.getInt("greyQuestion"), choice)) {
-            PhoneNetwork.openTrial(p, RussianTrial.options(s.getInt("greyQuestion")), "Ответ неверный. Попробуйте ещё раз.");
+        int question = s.getInt("greyQuestion" + selected);
+        if (!RussianTrial.correct(question, choice)) {
+            PhoneNetwork.openTrial(p, RussianTrial.options(question), "Ответ неверный. Попробуйте ещё раз.");
             return 0;
         }
-        s.putInt("greyStage", 3);
+        int solved = s.getInt("greySolved") | (1 << selected);
+        s.putInt("greySolved", solved);
+        s.putInt("greySelected", -1);
         PhoneNetwork.closeTrial(p);
-        exit(p, s);
+        say(p, "Решено заданий: " + Integer.bitCount(solved) + "/3.");
+        if (solved == 7) {
+            say(p, "Ди отпускает вас.");
+            exit(p, s);
+        }
         return 1;
     }
 
@@ -216,11 +217,12 @@ public final class GreyWorld {
         if (!(event.player instanceof ServerPlayer p)) return;
         CompoundTag s = DFcraft.state(p);
         if (NazarArena.inside(p)) return;
-        if (!inside(p) && s.getBoolean("greyActive")) {
+        if (s.getBoolean("greyActive") && !p.level().dimension().equals(DIMENSION)) {
             ServerLevel grey = p.getServer().getLevel(DIMENSION);
             if (grey != null) {
+                if (s.getInt("greyBuildVersion") < 3) prepare(grey, p, s);
                 BlockPos start = pos(p, 3, 65, 4);
-                p.teleportTo(grey, start.getX()+.5, start.getY(), start.getZ()+.5, Set.of(), p.getYRot(), p.getXRot());
+                if (p.teleportTo(grey, start.getX()+.5, start.getY(), start.getZ()+.5, Set.of(), p.getYRot(), p.getXRot())) title(p);
             }
             return;
         }
@@ -253,21 +255,17 @@ public final class GreyWorld {
             return;
         }
         if (!s.getBoolean("greyActive")) return;
+        DFcraft.applyGreySlowness(p);
         if (p.getY() < 60) {
             BlockPos start = pos(p, 3, 65, 4);
             p.teleportTo((ServerLevel)p.level(), start.getX()+.5, start.getY(), start.getZ()+.5, Set.of(), p.getYRot(), p.getXRot());
         }
-        int sit = s.getInt("greySit");
-        if (sit > 0 && p.tickCount % 20 == 0) {
-            if (!near(p, pos(p, 4, 65, 4))) { s.putInt("greySit", 0); say(p, "Пауза прервана."); return; }
-            sit--;
-            s.putInt("greySit", sit);
-            if (sit == 0) {
-                s.putInt("greyStage", 1);
-                s.putInt("addiction", Math.max(0, s.getInt("addiction") - 20));
-                door((ServerLevel)p.level(), p, 8);
-                say(p, "Дверь открылась. Найдите три неосвещённых светильника.");
-            }
+        if (p.tickCount % 20 == 0) {
+            int timer = s.getInt("greyDiTimer");
+            if (timer <= 0) {
+                boolean seen = apparition(p, 1);
+                s.putInt("greyDiTimer", seen ? 10 : 2);
+            } else s.putInt("greyDiTimer", timer - 1);
         }
     }
 
@@ -275,35 +273,18 @@ public final class GreyWorld {
         if (!(event.getEntity() instanceof ServerPlayer p) || !inside(p) || event.getHand() != InteractionHand.MAIN_HAND) return;
         event.setCanceled(true);
         CompoundTag s = DFcraft.state(p);
-        if (!s.getBoolean("greyActive")) return;
-        BlockPos clicked = event.getPos();
-        if (clicked.equals(pos(p, 4, 65, 4)) && s.getInt("greyStage") == 0 && s.getInt("greySit") == 0) {
-            s.putInt("greySit", 60);
-            say(p, "Останьтесь рядом с железным блоком на 60 секунд.");
-            return;
-        }
-        if (s.getInt("greyStage") == 1) {
-            int[][] lamps = {{12,2},{16,6},{21,2}};
-            for (int i = 0; i < lamps.length; i++) {
-                if (!clicked.equals(pos(p, lamps[i][0], 65, lamps[i][1]))) continue;
-                int bit = 1 << i, mask = s.getInt("greyLamps");
-                if ((mask & bit) != 0) return;
-                mask |= bit;
-                s.putInt("greyLamps", mask);
-                s.putInt("addiction", Math.max(0, s.getInt("addiction") - 20));
-                ((ServerLevel)p.level()).setBlockAndUpdate(clicked, Blocks.SEA_LANTERN.defaultBlockState());
-                if (mask == 7) {
-                    s.putInt("greyStage", 2);
-                    door((ServerLevel)p.level(), p, 24);
-                    say(p, "Открыт проход к кафедре. Решите задание, чтобы вернуться.");
-                }
+        if (!s.getBoolean("greyActive") || !p.level().dimension().equals(DIMENSION)) return;
+        for (int i = 0; i < LECTERN_X.length; i++) {
+            BlockPos lectern = pos(p, LECTERN_X[i], 65, 4);
+            if (!event.getPos().equals(lectern) || !near(p, lectern)) continue;
+            if (s.getInt("greySolved") == 7) { exit(p, s); return; }
+            if ((s.getInt("greySolved") & (1 << i)) != 0) {
+                say(p, "Это задание уже решено. Найдите оставшиеся кафедры.");
                 return;
             }
-        }
-        if (clicked.equals(pos(p, 29, 65, 4)) && s.getInt("greyStage") == 2 && near(p, clicked)) {
-            PhoneNetwork.openTrial(p, RussianTrial.options(s.getInt("greyQuestion")), "");
-        } else if (clicked.equals(pos(p, 29, 65, 4)) && s.getInt("greyStage") >= 3 && near(p, clicked)) {
-            exit(p, s);
+            s.putInt("greySelected", i);
+            PhoneNetwork.openTrial(p, RussianTrial.options(s.getInt("greyQuestion" + i)), "");
+            return;
         }
     }
 

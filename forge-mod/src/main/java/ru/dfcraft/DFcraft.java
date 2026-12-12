@@ -573,6 +573,7 @@ public final class DFcraft {
     // Track the actual instances we added, so existing beacon, potion and mod effects
     // are not overwritten or removed. Weak keys do not retain disconnected players.
     private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> dopamineEffects = new java.util.WeakHashMap<>();
+    private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> greyEffects = new java.util.WeakHashMap<>();
     private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> lipstickEffects = new java.util.WeakHashMap<>();
 
     private static void maintainEffect(Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> owned,
@@ -591,6 +592,10 @@ public final class DFcraft {
         } else {
             effects.remove(effect);
         }
+    }
+
+    static void applyGreySlowness(ServerPlayer player) {
+        maintainEffect(greyEffects, player, MobEffects.MOVEMENT_SLOWDOWN, 6, 0);
     }
 
     private static void applyDopamineEffects(ServerPlayer player, int dopamine) {
