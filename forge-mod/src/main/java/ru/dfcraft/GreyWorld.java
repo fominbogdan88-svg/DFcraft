@@ -12,6 +12,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
@@ -80,7 +82,11 @@ public final class GreyWorld {
                 float yaw = (float)(Math.atan2(p.getZ() - (z + .5), p.getX() - (x + .5)) * 180.0 / Math.PI) - 90;
                 di.moveTo(x + .5, spawn.getY(), z + .5, yaw, 0);
                 di.setYHeadRot(yaw);
-                return level.addFreshEntity(di);
+                if (!level.addFreshEntity(di)) return false;
+                // Only the player whose apparition it is hears the cue.
+                p.playNotifySound(SoundEvents.ENDERMAN_STARE, SoundSource.AMBIENT,
+                    stage == 0 ? 0.22f : stage == 1 ? 0.30f : 0.38f, stage == 0 ? 0.65f : 0.80f);
+                return true;
             }
         }
         return false;
