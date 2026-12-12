@@ -7,6 +7,7 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.projectile.SmallFireball;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.ClipContext;
 import org.joml.Vector3f;
@@ -21,7 +22,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
-import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
@@ -49,8 +49,9 @@ public final class NazarEntity extends Monster {
         goalSelector.addGoal(0, new FloatGoal(this));
         goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.0, false));
         goalSelector.addGoal(5, new RandomStrollGoal(this, 0.8));
-        targetSelector.addGoal(1, new HurtByTargetGoal(this));
-        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
+        // Only registered encounter participants may be targeted by this isolated boss.
+        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false,
+            entity -> entity instanceof ServerPlayer player && participant(player)));
     }
     public int screenMask() { return getPersistentData().getInt("nazarScreens"); }
     public void setScreenMask(int mask) { getPersistentData().putInt("nazarScreens", mask); }
@@ -59,6 +60,7 @@ public final class NazarEntity extends Monster {
     private boolean isDecoy() { return getPersistentData().getBoolean("nazarDecoy"); }
     @Override public boolean hurt(DamageSource source, float amount) {
         if (isDecoy()) return super.hurt(source, amount);
+        if (!(source.getEntity() instanceof ServerPlayer attacker) || !participant(attacker)) return false;
         float max = getMaxHealth(), health = getHealth();
         float second = max * 2.0f / 3.0f, third = max / 3.0f;
         if (health <= second && screenMask() != 7) return false;
@@ -67,13 +69,13 @@ public final class NazarEntity extends Monster {
         else if (health > third && health - amount < third) amount = health - third;
         return super.hurt(source, amount);
     }
-    @Override public void startSeenByPlayer(ServerPlayer p) { super.startSeenByPlayer(p); if (!isDecoy()) bar.addPlayer(p); }
+    @Override public void startSeenByPlayer(ServerPlayer p) { super.startSeenByPlayer(p); if (!isDecoy() && participant(p)) bar.addPlayer(p); }
     @Override public void stopSeenByPlayer(ServerPlayer p) { super.stopSeenByPlayer(p); bar.removePlayer(p); }
 
     private void announce(String text) {
         if (!(level() instanceof ServerLevel server)) return;
         for (ServerPlayer p : server.players())
-            if (p.distanceToSqr(this) < 64 * 64) p.sendSystemMessage(Component.literal(text));
+            if (participant(p) && p.distanceToSqr(this) < 64 * 64) p.sendSystemMessage(Component.literal(text));
     }
 
     private void spawnDecoy(ServerLevel server) {
@@ -102,6 +104,21 @@ public final class NazarEntity extends Monster {
             state.hasUUID("nazarBoss") && state.getUUID("nazarBoss").equals(getUUID());
     }
 
+    private static final class ParticipantFireball extends SmallFireball {
+        private final NazarEntity encounter;
+        private ParticipantFireball(ServerLevel level, NazarEntity encounter, Vec3 direction) {
+            super(level, encounter, direction);
+            this.encounter = encounter;
+        }
+        @Override protected void onHitEntity(EntityHitResult result) {
+            if (!(result.getEntity() instanceof ServerPlayer target) || !encounter.participant(target)) {
+                discard();
+                return;
+            }
+            super.onHitEntity(result);
+        }
+    }
+
     private void fireVolley(ServerLevel server, Player target, boolean third) {
         Vec3 start = new Vec3(getX(), getEyeY() - .35, getZ());
         Vec3 aim = target.getEyePosition().subtract(start).normalize();
@@ -109,7 +126,7 @@ public final class NazarEntity extends Monster {
         for (int i = 0; i < count; i++) {
             double angle = (i - (count - 1) / 2.0) * 0.12;
             Vec3 direction = aim.yRot((float)angle).normalize();
-            SmallFireball projectile = new SmallFireball(server, this, direction);
+            SmallFireball projectile = new ParticipantFireball(server, this, direction);
             projectile.setPos(start.x + direction.x * .85, start.y, start.z + direction.z * .85);
             server.addFreshEntity(projectile);
         }

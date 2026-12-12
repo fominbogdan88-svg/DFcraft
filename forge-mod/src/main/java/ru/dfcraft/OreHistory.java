@@ -59,13 +59,14 @@ public final class OreHistory extends SavedData {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onPlace(BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getLevel() instanceof ServerLevel level) || reward(event.getPlacedBlock().getBlock()) == 0) return;
+        if (event.isCanceled() || !(event.getLevel() instanceof ServerLevel level) ||
+            reward(event.getPlacedBlock().getBlock()) == 0) return;
         of(level).mark(event.getPos());
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void onBreak(BlockEvent.BreakEvent event) {
-        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        if (event.isCanceled() || !(event.getLevel() instanceof ServerLevel level)) return;
         int value = reward(event.getState().getBlock());
         if (value == 0) return;
         // Remove provenance even for creative/fake players so the saved set doesn't retain stale positions.

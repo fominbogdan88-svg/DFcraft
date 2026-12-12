@@ -3,6 +3,11 @@ name: Forge server startup smoke
 on:
   push:
     paths:
+      - 'forge-mod/**'
+      - '.github/workflows/forge-server-smoke.yml'
+  pull_request:
+    paths:
+      - 'forge-mod/**'
       - '.github/workflows/forge-server-smoke.yml'
   workflow_dispatch:
 

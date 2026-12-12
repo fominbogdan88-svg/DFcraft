@@ -62,9 +62,10 @@ public final class PhoneLock {
         if (!held.is(DFcraft.PHONE.get())) return;
         CompoundTag s = DFcraft.state(p);
         if (s.contains(HELD_PHONE_RECOVERY)) return;
+        int selectedSlot = p.getInventory().selected;
         s.put(HELD_PHONE_RECOVERY, held.save(p.registryAccess()));
-        s.putInt(HELD_PHONE_SLOT, p.getInventory().getSelected());
-        p.getInventory().setItem(p.getInventory().getSelected(), ItemStack.EMPTY);
+        s.putInt(HELD_PHONE_SLOT, selectedSlot);
+        p.getInventory().setItem(selectedSlot, ItemStack.EMPTY);
     }
 
     private static void restoreHeldPhone(ServerPlayer p, CompoundTag s) {
