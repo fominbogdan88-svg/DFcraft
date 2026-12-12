@@ -1,6 +1,9 @@
 name: Forge server startup smoke
 
 on:
+  push:
+    paths:
+      - '.github/workflows/forge-server-smoke.yml'
   workflow_dispatch:
 
 permissions:
