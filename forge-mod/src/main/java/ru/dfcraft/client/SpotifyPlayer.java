@@ -20,12 +20,13 @@ public final class SpotifyPlayer {
     private static SoundInstance playing;
     private static int warmup, heartbeat;
     private static int previous = -1;
+    private static boolean lipstick;
     private SpotifyPlayer() { }
-    private static ResourceLocation id(int i) { return ResourceLocation.fromNamespaceAndPath("dfcraft", "spotify_" + i); }
-    private static ResourceLocation file(int i) { return ResourceLocation.fromNamespaceAndPath("dfcraft", "sounds/music/spotify_" + i + ".ogg"); }
+    private static ResourceLocation id(int i) { return ResourceLocation.fromNamespaceAndPath("dfcraft", i == 0 ? "spotify_lipstick" : "spotify_" + i); }
+    private static ResourceLocation file(int i) { return ResourceLocation.fromNamespaceAndPath("dfcraft", "sounds/music/" + (i == 0 ? "lipstick" : "spotify_" + i) + ".ogg"); }
     private static List<Integer> availableTracks(Minecraft mc) {
         List<Integer> tracks = new ArrayList<>();
-        for (int i = 1; i <= 10; i++)
+        for (int i = 0; i <= 10; i++)
             if (mc.getResourceManager().getResource(file(i)).isPresent() && mc.getSoundManager().getSoundEvent(id(i)) != null)
                 tracks.add(i);
         return tracks;
@@ -33,7 +34,7 @@ public final class SpotifyPlayer {
     public static boolean available() { return !availableTracks(Minecraft.getInstance()).isEmpty(); }
     private static void stop(Minecraft mc) {
         if (playing != null) mc.getSoundManager().stop(playing);
-        playing = null; warmup = 0; heartbeat = 0;
+        playing = null; warmup = 0; heartbeat = 0; lipstick = false;
     }
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
@@ -47,10 +48,13 @@ public final class SpotifyPlayer {
             if (candidates.size() > 1) candidates.remove(Integer.valueOf(previous));
             int selected = candidates.get(mc.player.getRandom().nextInt(candidates.size()));
             previous = selected;
+            lipstick = selected == 0;
+            PhoneNetwork.send(lipstick ? "lipstick_start" : "spotify_track_normal", "");
+            heartbeat = 0;
             playing = SimpleSoundInstance.forMusic(SoundEvent.createVariableRangeEvent(id(selected)));
             mc.getSoundManager().play(playing);
             warmup = 40;
         }
-        if (++heartbeat >= 200) { heartbeat = 0; PhoneNetwork.send("spotify_heartbeat", ""); }
+        if (++heartbeat >= 200) { heartbeat = 0; PhoneNetwork.send(lipstick ? "lipstick_heartbeat" : "spotify_heartbeat", ""); }
     }
 }

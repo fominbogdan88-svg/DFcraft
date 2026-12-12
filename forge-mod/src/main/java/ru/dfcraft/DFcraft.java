@@ -19,6 +19,9 @@ import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.core.Holder;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -330,12 +333,34 @@ public final class DFcraft {
                 s.putString("session", "spotify"); s.putInt("sessionTimer", 0); s.putInt("spotifyLease", 20);
                 message(p, "Музыка включена. Зависимость растёт быстрее.");
             }
+            case "lipstick_start" -> {
+                if (!s.getString("session").equals("spotify")) break;
+                s.putInt("lipstickLease", 15); s.putInt("spotifyLease", 20);
+                lipstickFireworks(p);
+                if (s.getInt("lipstickCooldown") <= 0) {
+                    s.putInt("lipstickCooldown", 180);
+                    s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 5));
+                    s.putInt("addiction", Math.min(100, s.getInt("addiction") + 8));
+                    if (!p.hasEffect(MobEffects.MOVEMENT_SPEED)) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 400, 1));
+                    if (!p.hasEffect(MobEffects.DAMAGE_BOOST)) p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 400, 0));
+                    if (!p.hasEffect(MobEffects.DAMAGE_RESISTANCE)) p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 400, 0));
+                    message(p, "LIPSTICK: праздничный заряд! Зависимость тоже усилилась.");
+                }
+            }
+            case "lipstick_heartbeat" -> {
+                if (s.getString("session").equals("spotify") && s.getInt("lipstickLease") > 0) {
+                    s.putInt("lipstickLease", 15); s.putInt("spotifyLease", 20);
+                }
+            }
+            case "spotify_track_normal" -> {
+                if (s.getString("session").equals("spotify")) { s.putInt("lipstickLease", 0); s.putInt("spotifyLease", 20); }
+            }
             case "spotify_heartbeat" -> {
                 if (s.getString("session").equals("spotify")) s.putInt("spotifyLease", 20);
             }
             case "spotify_stop" -> {
                 if (s.getString("session").equals("spotify")) {
-                    s.putString("session", ""); s.putInt("sessionTimer", 0); s.putInt("spotifyLease", 0);
+                    s.putString("session", ""); s.putInt("sessionTimer", 0); s.putInt("spotifyLease", 0); s.putInt("lipstickLease", 0);
                     message(p, "Музыка остановлена.");
                 }
             }
@@ -498,6 +523,16 @@ public final class DFcraft {
         s.putDouble("walkDistance", total);
     }
 
+    /** Cosmetic particles only; no exploding rockets, block damage, or dropped items. */
+    private static void lipstickFireworks(ServerPlayer p) {
+        var level = (net.minecraft.server.level.ServerLevel)p.level();
+        double x = p.getX(), y = p.getY() + 2.5, z = p.getZ();
+        level.sendParticles(ParticleTypes.FIREWORK, x, y, z, 24, 1.5, 0.8, 1.5, 0.08);
+        level.sendParticles(ParticleTypes.HAPPY_VILLAGER, x, y, z, 12, 1.3, 0.6, 1.3, 0.02);
+        level.sendParticles(ParticleTypes.WITCH, x, y, z, 12, 1.3, 0.6, 1.3, 0.03);
+        p.playNotifySound(SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 0.35f, 1.1f);
+    }
+
     /** Short, non-destructive status effects based on each player's current dopamine. */
     private static void dopamineEffect(ServerPlayer player, Holder<MobEffect> effect) {
         // Never replace or remove effects from potions, beacons, food, or other mods.
@@ -526,9 +561,17 @@ public final class DFcraft {
         if (bar != null) bar.setProgress(Math.clamp(s.getInt("dopamine") / 100f, 0f, 1f));
         int ticks = s.getInt("ticks") + 1;
         s.putInt("ticks", ticks);
+        if (s.getString("session").equals("spotify") && s.getInt("lipstickLease") > 0 && !GreyWorld.inside(p) && !NazarArena.inside(p)) {
+            if (p.tickCount % 30 == 0 && p.onGround() && !p.isShiftKeyDown() && !p.isPassenger() && !p.isInWater() && !p.isInLava() && !p.getAbilities().flying && p.level().isEmptyBlock(p.blockPosition().above(2))) {
+                var motion = p.getDeltaMovement();
+                p.setDeltaMovement(motion.x, 0.42, motion.z);
+                p.hurtMarked = true;
+            }
+            if (p.tickCount % 60 == 0) lipstickFireworks(p);
+        }
         if (ticks % 20 != 0) return;
         applyDopamineEffects(p, s.getInt("dopamine"));
-        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown", "octopusChatCooldown"})
+        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown", "octopusChatCooldown", "lipstickLease", "lipstickCooldown"})
             if (s.getInt(timer) > 0) s.putInt(timer, s.getInt(timer) - 1);
         deliverOrder(p, s);
         advanceSession(p, s);
