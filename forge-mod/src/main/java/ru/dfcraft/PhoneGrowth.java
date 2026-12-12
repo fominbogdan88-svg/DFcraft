@@ -44,11 +44,21 @@ public final class PhoneGrowth {
         } else time = 0;
         state.putInt("phoneGrowStage", stage);
         state.putInt("phoneGrowTimer", time);
-        boolean selected = false;
+        // Keep the same marked phone when there are several; do not silently bind a
+        // replacement if the locked phone is temporarily outside the main inventory.
+        ItemStack selected = ItemStack.EMPTY;
+        if (stage > 0) {
+            for (ItemStack stack : p.getInventory().items) {
+                if (stage(stack) > 0) { selected = stack; break; }
+            }
+            if (selected.isEmpty() && !state.contains("lockedPhoneSlot")) {
+                for (ItemStack stack : p.getInventory().items) {
+                    if (stack.is(DFcraft.PHONE.get())) { selected = stack; break; }
+                }
+            }
+        }
         for (ItemStack stack : p.getInventory().items) {
-            if (!stack.is(DFcraft.PHONE.get())) continue;
-            writeStage(stack, !selected ? stage : 0);
-            selected = true;
+            if (stack.is(DFcraft.PHONE.get())) writeStage(stack, stack == selected ? stage : 0);
         }
         p.getInventory().setChanged();
     }

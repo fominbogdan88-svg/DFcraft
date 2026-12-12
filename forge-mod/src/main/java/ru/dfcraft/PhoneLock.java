@@ -53,16 +53,42 @@ public final class PhoneLock {
     }
     private static void restore(ServerPlayer p, CompoundTag s) {
         int current = indexOfPhone(p);
-        if (current < 0) return;
-        if (!s.contains("lockedPhoneSlot")) { s.putInt("lockedPhoneSlot", current); return; }
+        if (!s.contains("lockedPhoneSlot")) {
+            if (current >= 0) s.putInt("lockedPhoneSlot", current);
+            return;
+        }
         int bound = s.getInt("lockedPhoneSlot");
-        if (bound < 0 || bound >= p.getInventory().items.size()) { s.putInt("lockedPhoneSlot", current); return; }
+        if (bound < 0 || bound >= p.getInventory().items.size()) {
+            if (current >= 0) s.putInt("lockedPhoneSlot", current);
+            return;
+        }
         if (current == bound) return;
-        // Restore the displaced stack as a swap; never drop or delete the player's items.
         ItemStack displaced = p.getInventory().getItem(bound);
-        ItemStack phone = p.getInventory().getItem(current);
-        p.getInventory().setItem(bound, phone);
-        p.getInventory().setItem(current, displaced);
+        if (current >= 0) {
+            ItemStack phone = p.getInventory().getItem(current);
+            p.getInventory().setItem(bound, phone);
+            p.getInventory().setItem(current, displaced);
+        } else if (locked(p.containerMenu.getCarried())) {
+            ItemStack phone = p.containerMenu.getCarried();
+            p.containerMenu.setCarried(displaced);
+            p.getInventory().setItem(bound, phone);
+        } else if (locked(p.getOffhandItem())) {
+            ItemStack phone = p.getOffhandItem();
+            p.getInventory().setItem(40, displaced);
+            p.getInventory().setItem(bound, phone);
+        } else {
+            // Reverse a vanilla hotbar-key swap with an open plain container slot.
+            // Leave special/modded slots untouched rather than risking another stack.
+            Slot found = null;
+            for (Slot slot : p.containerMenu.slots) {
+                if (slot.getClass() == Slot.class && slot.container != p.getInventory() && locked(slot.getItem()) &&
+                    (displaced.isEmpty() || slot.mayPlace(displaced))) { found = slot; break; }
+            }
+            if (found == null) return;
+            ItemStack phone = found.getItem();
+            found.set(displaced);
+            p.getInventory().setItem(bound, phone);
+        }
         p.containerMenu.broadcastFullState();
     }
     @SubscribeEvent public void tick(TickEvent.PlayerTickEvent.Post event) {
