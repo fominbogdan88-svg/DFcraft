@@ -68,6 +68,8 @@ public final class DFcraft {
     private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ID);
     public static final RegistryObject<Block> FLYER = BLOCKS.register("octopus_flyer", () ->
         new FlyerBlock(BlockBehaviour.Properties.of().noCollission().instabreak().sound(SoundType.WOOL)));
+    public static final RegistryObject<Block> DAMAGED_FLYER = BLOCKS.register("octopus_flyer_damaged", () ->
+        new FlyerBlock(BlockBehaviour.Properties.of().noCollission().instabreak().sound(SoundType.WOOL)));
     public static final RegistryObject<Item> FLYER_ITEM = ITEMS.register("octopus_flyer", () ->
         new BlockItem(FLYER.get(), new Item.Properties()));
     public static final RegistryObject<Block> OCTOPUS_BANNER = BLOCKS.register("octopus_banner", () ->
@@ -303,6 +305,7 @@ public final class DFcraft {
         octopusLine(state(p), "OCTOPUS: " + text);
         p.sendSystemMessage(Component.literal("OCTOPUS: ").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
             .append(Component.literal(text).withStyle(ChatFormatting.RESET)));
+        p.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, .25f, 1.4f);
     }
 
     /** A private scripted conversation; not a player-to-player broadcast or a command. */
@@ -485,10 +488,16 @@ public final class DFcraft {
 
     @SubscribeEvent public void readFlyer(PlayerInteractEvent.RightClickBlock event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || GreyWorld.inside(p)) return;
-        if (!event.getLevel().getBlockState(event.getPos()).is(FLYER.get()) &&
-            !event.getLevel().getBlockState(event.getPos()).is(OCTOPUS_BANNER.get())) return;
+        var block = event.getLevel().getBlockState(event.getPos());
+        if (!block.is(FLYER.get()) && !block.is(DAMAGED_FLYER.get()) && !block.is(OCTOPUS_BANNER.get())) return;
         event.setCanceled(true);
-        p.displayClientMessage(Component.literal("◼ OCTOPUS: когда привычная лента перестанет радовать, мы будем рядом."), true);
+        boolean damaged = block.is(DAMAGED_FLYER.get());
+        boolean won = state(p).getBoolean("storyNazarVictory");
+        String text = damaged ? "◼ Потрёпанная листовка OCTOPUS: «Мы всё ещё здесь»." :
+            won ? "◼ OCTOPUS: офис закрыт, но мы всегда рядом." :
+            "◼ OCTOPUS: когда привычная лента перестанет радовать, мы будем рядом.";
+        p.displayClientMessage(Component.literal(text), true);
+        p.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, .2f, .8f);
     }
 
     @SubscribeEvent public void login(PlayerEvent.PlayerLoggedInEvent event) {
@@ -712,17 +721,28 @@ public final class DFcraft {
             int timer = s.getInt("octopusMessageTimer");
             if (timer <= 0 && hasPhone(p)) {
                 String[] messages = {
-                    "OCTOPUS: Мы знаем, что мир поблек. В нашем магазине есть то, что вернёт ему краски.",
-                    "OCTOPUS: Наш особый сахар уже ждёт вас. Закажите его в переписке с нами.",
-                    "OCTOPUS: Немного цвета никогда не помешает. Загляните в наш магазин."
+                    "Мы знаем, что мир поблек. В нашем магазине есть то, что вернёт ему краски.",
+                    "Наш особый сахар уже ждёт вас. Закажите его в переписке с нами.",
+                    "Немного цвета никогда не помешает. Загляните в наш магазин."
                 };
                 String text = messages[Math.floorMod(s.getInt("octopusMessageIndex"), messages.length)];
                 s.putInt("octopusMessageIndex", s.getInt("octopusMessageIndex") + 1);
-                octopusLine(s, text);
-                p.sendSystemMessage(Component.literal(text));
+                storyOctopus(p, text);
                 s.putInt("octopusMessageTimer", 300);
             } else if (timer > 0) s.putInt("octopusMessageTimer", timer - 1);
         }
+        if (s.getBoolean("freedom") && !s.getBoolean("storyEpilogueDone") && !GreyWorld.inside(p) && !NazarArena.inside(p)) {
+            int elapsed = s.getInt("storyEpilogueSeconds") + 1;
+            s.putInt("storyEpilogueSeconds", elapsed);
+            if (elapsed >= 60) {
+                s.putBoolean("storyEpilogueDone", true);
+                p.sendSystemMessage(Component.literal("Прошла минута. Ветер, шаги, обычные звуки мира — и больше никакой шкалы, за которой нужно следить."));
+                p.sendSystemMessage(Component.literal("Свобода? Возможно, это только начало."));
+                p.playNotifySound(SoundEvents.PLAYER_LEVELUP, SoundSource.AMBIENT, .3f, 1.2f);
+            }
+        }
+        if (s.getBoolean("storyNazarVictory") && p.level().dimension().equals(Level.OVERWORLD) && ticks % 200 == 0)
+            weatherNearbyFlyers(p);
         if (s.getInt("sugarVisionSeconds") > 0) s.putInt("sugarVisionSeconds", s.getInt("sugarVisionSeconds") - 1);
         deliverOrder(p, s);
         advanceSession(p, s);
@@ -763,6 +783,15 @@ public final class DFcraft {
         if (ticks >= 1200) s.putInt("ticks", 0);
     }
 
+    private static void weatherNearbyFlyers(ServerPlayer p) {
+        var level = (net.minecraft.server.level.ServerLevel)p.level();
+        var center = p.blockPosition();
+        for (var pos : net.minecraft.core.BlockPos.betweenClosed(center.offset(-10, -2, -10), center.offset(10, 2, 10))) {
+            if (level.hasChunkAt(pos) && Math.floorMod(pos.hashCode(), 8) == 0 && level.getBlockState(pos).is(FLYER.get()))
+                level.setBlockAndUpdate(pos, DAMAGED_FLYER.get().defaultBlockState());
+        }
+    }
+
     private static int sugarPrice(int type) {
         return type == 1 ? 1 : type == 2 ? 2 : type == 3 ? 4 : 0;
     }
@@ -792,6 +821,13 @@ public final class DFcraft {
         s.putInt("deliveryTimer", 30);
         message(p, s.getBoolean("diBargain") ? "Заказ принят. Скоро сообщим координаты." : "Заказ принят. Доставка через 30 секунд игры.");
         octopusLine(s, s.getBoolean("diBargain") ? "OCTOPUS: Подготовим тайник и пришлём координаты через 30 секунд." : "OCTOPUS: Заказ принят. Доставим через 30 секунд игры.");
+        int purchases = s.getInt("octopusPurchases") + 1;
+        s.putInt("octopusPurchases", purchases);
+        String reply = purchases == 1 ? "Спасибо за доверие. Надеемся, тебе станет легче." :
+            purchases == 2 ? "С возвращением. Мы уже знаем, что тебе нравится." :
+            purchases == 3 ? "Кажется, без нас стало сложнее? Не волнуйся, мы всегда рядом." :
+            "OCTOPUS помнит каждый заказ. Мы знаем, что ты вернёшься.";
+        storyOctopus(p, reply);
     }
 
     private static void deliverOrder(ServerPlayer p, CompoundTag s) {
@@ -832,6 +868,7 @@ public final class DFcraft {
                     message(p, "Заказ на координатах: " + location);
                     octopusLine(s, note);
                     p.sendSystemMessage(Component.literal(note));
+                    p.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, .3f, 1.2f);
                     return;
                 }
             }

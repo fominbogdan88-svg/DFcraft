@@ -11,6 +11,8 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
@@ -60,6 +62,8 @@ public final class NazarArena {
         for (int[] p : new int[][]{{4,3},{22,3},{13,15}})
             level.setBlockAndUpdate(pos(host,p[0],65,p[1]), Blocks.REDSTONE_LAMP.defaultBlockState());
         level.setBlockAndUpdate(pos(host,13,65,9), Blocks.PURPLE_GLAZED_TERRACOTTA.defaultBlockState());
+        for (int[] note : new int[][]{{3, 8}, {13, 12}, {23, 8}})
+            level.setBlockAndUpdate(pos(host, note[0], 65, note[1]), Blocks.LECTERN.defaultBlockState());
         for (int x=3; x<25; x+=5) for (int z=3; z<18; z+=5)
             level.setBlockAndUpdate(pos(host,x,70,z), Blocks.SEA_LANTERN.defaultBlockState());
     }
@@ -75,6 +79,8 @@ public final class NazarArena {
             s.putBoolean("nazarActive", false);
             return false;
         }
+        p.playNotifySound(SoundEvents.ENDERMAN_STARE, SoundSource.AMBIENT, .45f, .7f);
+        say(p, "В офисе видны три кафедры с записями Назара. ПКМ — прочитать.");
         say(p, "Назар: Ты думал, что выбирал сам? Мы показывали тебе то, что ты хотел увидеть.");
         say(p, "Вы в офисе OCTOPUS. Во второй фазе отключите три экрана, в третьей — центральный.");
         return true;
@@ -156,9 +162,24 @@ public final class NazarArena {
         event.setCanceled(true);
         CompoundTag s=DFcraft.state(p);
         if (!s.getBoolean("nazarActive") || !s.hasUUID("nazarHost")) return;
+        UUID host=s.getUUID("nazarHost");
+        int[][] notePositions = {{3,8},{13,12},{23,8}};
+        String[] notes = {
+            "Запись Назара 1: OCTOPUS начинался как проект помощи. Мы хотели, чтобы никто больше не чувствовал пустоты.",
+            "Запись Назара 2: Чем дольше человек пользуется телефоном, тем больше ему нужно. Некоторые называют это зависимостью. Нам сказали называть это заботой.",
+            "Запись Назара 3: Ди не работает на нас. Он приходит, когда всё заканчивается. Руководство боится, что он однажды отпустит их всех."
+        };
+        for (int i = 0; i < notePositions.length; i++) {
+            BlockPos note = pos(host, notePositions[i][0], 65, notePositions[i][1]);
+            if (event.getPos().equals(note) && near(p, note)) {
+                say(p, notes[i]);
+                s.putInt("nazarNotesRead", s.getInt("nazarNotesRead") | (1 << i));
+                p.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, .3f, .8f);
+                return;
+            }
+        }
         NazarEntity n=boss((ServerLevel)p.level(),s);
         if (n==null) return;
-        UUID host=s.getUUID("nazarHost");
         if (n.getHealth()<=n.getMaxHealth()*2f/3f && n.screenMask()!=7) {
             int[][] screens={{4,3},{22,3},{13,15}};
             for (int i=0;i<screens.length;i++) {

@@ -182,6 +182,7 @@ public final class GreyWorld {
         s.putInt("diProtection", 300);
         s.putBoolean("greyActive", false);
         DFcraft.grantFreedom(p);
+        p.playNotifySound(SoundEvents.PLAYER_LEVELUP, SoundSource.AMBIENT, .4f, 1.0f);
         say(p, "Вы вернулись. Ди больше не удерживает вас.");
         DFcraft.storyOctopus(p, "Мы заметили, что ты больше не нуждаешься в наших услугах. Будем скучать.");
     }
@@ -191,6 +192,7 @@ public final class GreyWorld {
         if (!inside(p) || !s.getBoolean("greyActive") || !relocate(p, s)) return false;
         s.putBoolean("greyActive", false);
         s.putBoolean("diBargain", true);
+        p.playNotifySound(SoundEvents.ENDERMAN_TELEPORT, SoundSource.AMBIENT, .5f, .7f);
         s.putInt("octopusMessageTimer", 10);
         s.putInt("dopamine", 60);
         s.putInt("dopamineDrainSeconds", 0);
@@ -296,7 +298,10 @@ public final class GreyWorld {
                     }
                     // Retry promptly if terrain or unloaded chunks prevented a sighting.
                     s.putInt("diGlimpse", seen ? 4 : 1);
-                } else s.putInt("diGlimpse", glimpse - 1);
+                } else {
+                    if (glimpse == 1) p.playNotifySound(SoundEvents.WARDEN_STEP, SoundSource.AMBIENT, .18f, 1.3f);
+                    s.putInt("diGlimpse", glimpse - 1);
+                }
             } else {
                 s.putInt("diGlimpse", 0);
                 s.putInt("diApproachStage", 0);
