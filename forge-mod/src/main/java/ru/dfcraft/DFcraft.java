@@ -654,8 +654,23 @@ public final class DFcraft {
         CompoundTag s = state(p);
         if (!GreyWorld.inside(p)) trackWalking(p, s);
         else walking.remove(p.getUUID());
+        int happiness = Math.clamp(s.getInt("sugarVisionSeconds"), 0, 300);
         ServerBossEvent bar = bars.get(p.getUUID());
-        if (bar != null) bar.setProgress(Math.clamp(s.getInt("dopamine") / 100f, 0f, 1f));
+        // Freedom still removes the dopamine bar permanently, but sugar may show
+        // its separate temporary happiness bar even for a freed player.
+        if (bar == null && (!s.getBoolean("freedom") || happiness > 0)) {
+            bar = new ServerBossEvent(Component.literal("Дофамин"), BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
+            bar.addPlayer(p);
+            bars.put(p.getUUID(), bar);
+        }
+        if (bar != null && s.getBoolean("freedom") && happiness == 0) {
+            bar.removeAllPlayers();
+            bars.remove(p.getUUID());
+        } else if (bar != null) {
+            bar.setName(Component.literal(happiness > 0 ? "Счастье" : "Дофамин"));
+            bar.setColor(happiness > 0 ? BossEvent.BossBarColor.YELLOW : BossEvent.BossBarColor.PURPLE);
+            bar.setProgress(happiness > 0 ? happiness / 300f : Math.clamp(s.getInt("dopamine") / 100f, 0f, 1f));
+        }
         ServerBossEvent dependency = addictionBars.get(p.getUUID());
         if (dependency != null) dependency.setProgress(Math.clamp(s.getInt("addiction") / 100f, 0f, 1f));
         int ticks = s.getInt("ticks") + 1;
@@ -845,16 +860,16 @@ public final class DFcraft {
             addAddiction(s, addiction);
             s.putInt("sugarCooldown", 90);
             s.putInt("sugarRecovery", 300);
-            s.putInt("sugarVisionSeconds", 120);
-            p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 2400, 0));
-            p.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 2400, 0));
-            p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 2400, 0));
+            s.putInt("sugarVisionSeconds", 300);
+            p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 6000, 0));
+            p.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 6000, 0));
+            p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 6000, 0));
             PhoneNetwork.sync(p);
             if (kind == 0) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600, 0));
             if (kind == 1) p.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 600, 0));
             if (kind == 2) p.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 400, 0));
             if (!p.getAbilities().instabuild) stack.shrink(1);
-            message(p, "Сильный заряд: краски и эффекты на 2 минуты. Восстановление замедлено.");
+            message(p, "Счастье заполнено: краски и эффекты на 5 минут. Восстановление замедлено.");
             return InteractionResultHolder.consume(stack);
         }
     }
