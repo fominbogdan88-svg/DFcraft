@@ -13,3 +13,9 @@ The marks and names remain the property of their respective owners; review
 individual artwork and brand guidelines before distributing the mod. See the
 included upstream LICENSE.md and DISCLAIMER.md. The other three app icons are
 original artwork for this mod.
+
+The 18+ button's PH-style pixel icon is original artwork inspired by the
+[Pornhub text logo on Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Pornhub-logo.svg),
+not an icon from Simple Icons. Wikimedia describes the text logo as
+ineligible for copyright but notes potential trademark restrictions. The app
+remains fictional: no external link, explicit material, or real content.
