@@ -13,6 +13,9 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.Item;
@@ -23,6 +26,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -40,6 +44,9 @@ public final class DFcraft {
     public static final String ID = "dfcraft";
     private static final String DATA = "DFcraftState";
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
+    private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ID);
+    public static final RegistryObject<EntityType<DiEntity>> DI = ENTITIES.register("di", () ->
+        EntityType.Builder.of(DiEntity::new, MobCategory.CREATURE).sized(0.6f, 1.8f).clientTrackingRange(10).build("di"));
     public static final RegistryObject<Item> PHONE = ITEMS.register("phone", () -> new Phone(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> SPARK = ITEMS.register("sugar_spark", () -> new OctopusSugar(25, 8, 0));
     public static final RegistryObject<Item> WAVE = ITEMS.register("sugar_wave", () -> new OctopusSugar(40, 15, 1));
@@ -51,8 +58,14 @@ public final class DFcraft {
 
     public DFcraft(FMLJavaModLoadingContext context) {
         ITEMS.register(context.getModEventBus());
+        ENTITIES.register(context.getModEventBus());
+        context.getModEventBus().addListener(this::attributes);
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(new GreyWorld());
+    }
+
+    private void attributes(EntityAttributeCreationEvent event) {
+        event.put(DI.get(), Mob.createMobAttributes().build());
     }
 
     static CompoundTag state(ServerPlayer p) {

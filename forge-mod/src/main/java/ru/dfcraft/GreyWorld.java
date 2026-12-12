@@ -59,6 +59,28 @@ public final class GreyWorld {
         level.setBlockAndUpdate(pos(p, x, 65, 4), Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(pos(p, x, 66, 4), Blocks.AIR.defaultBlockState());
     }
+    private static void apparition(ServerPlayer p) {
+        ServerLevel level = (ServerLevel)p.level();
+        for (int attempt = 0; attempt < 16; attempt++) {
+            double angle = p.getRandom().nextDouble() * Math.PI * 2;
+            double radius = 8 + p.getRandom().nextDouble() * 8;
+            int x = (int)Math.floor(p.getX() + Math.cos(angle) * radius);
+            int z = (int)Math.floor(p.getZ() + Math.sin(angle) * radius);
+            for (int dy = -2; dy <= 2; dy++) {
+                BlockPos spawn = new BlockPos(x, (int)Math.floor(p.getY()) + dy, z);
+                if (!level.getWorldBorder().isWithinBounds(spawn) || !level.isEmptyBlock(spawn) ||
+                    !level.isEmptyBlock(spawn.above()) || !level.getBlockState(spawn.below()).blocksMotion()) continue;
+                DiEntity di = DFcraft.DI.get().create(level);
+                if (di == null) return;
+                float yaw = (float)(Math.atan2(p.getZ() - (z + .5), p.getX() - (x + .5)) * 180.0 / Math.PI) - 90;
+                di.moveTo(x + .5, spawn.getY(), z + .5, yaw, 0);
+                di.setYHeadRot(yaw);
+                level.addFreshEntity(di);
+                return;
+            }
+        }
+    }
+
     private static void enter(ServerPlayer p, CompoundTag state) {
         ServerLevel grey = p.getServer().getLevel(DIMENSION);
         if (grey == null) return;
@@ -123,8 +145,22 @@ public final class GreyWorld {
         CompoundTag s = DFcraft.state(p);
         if (!inside(p)) {
             if (p.tickCount % 20 != 0) return;
-            if (s.getInt("diProtection") > 0) { s.putInt("diProtection", s.getInt("diProtection") - 1); return; }
-            if (s.getInt("dopamine") <= 0 && !s.getBoolean("greyActive")) enter(p, s);
+            int protection = s.getInt("diProtection");
+            if (protection > 0) s.putInt("diProtection", protection - 1);
+            int dopamine = s.getInt("dopamine");
+            if (dopamine <= 15) {
+                int glimpse = s.getInt("diGlimpse");
+                if (glimpse <= 0) { apparition(p); s.putInt("diGlimpse", 30); }
+                else s.putInt("diGlimpse", glimpse - 1);
+            } else s.putInt("diGlimpse", 0);
+            if (dopamine > 0 || protection > 0 || s.getBoolean("greyActive")) {
+                s.putInt("diCountdown", 0);
+                return;
+            }
+            int countdown = s.getInt("diCountdown");
+            if (countdown <= 0) { s.putInt("diCountdown", 3); return; }
+            if (countdown > 1) s.putInt("diCountdown", countdown - 1);
+            else { s.putInt("diCountdown", 0); enter(p, s); }
             return;
         }
         if (!s.getBoolean("greyActive")) return;
