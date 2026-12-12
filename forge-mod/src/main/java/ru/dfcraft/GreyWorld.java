@@ -60,26 +60,30 @@ public final class GreyWorld {
         level.setBlockAndUpdate(pos(p, x, 65, 4), Blocks.AIR.defaultBlockState());
         level.setBlockAndUpdate(pos(p, x, 66, 4), Blocks.AIR.defaultBlockState());
     }
-    private static void apparition(ServerPlayer p) {
+    private static boolean apparition(ServerPlayer p, int stage) {
         ServerLevel level = (ServerLevel)p.level();
-        for (int attempt = 0; attempt < 16; attempt++) {
+        // Each successful sighting gets closer; do not generate or force-load chunks.
+        double minimum = stage == 0 ? 32 : stage == 1 ? 16 : 5;
+        double spread = stage == 0 ? 12 : stage == 1 ? 10 : 4;
+        for (int attempt = 0; attempt < 32; attempt++) {
             double angle = p.getRandom().nextDouble() * Math.PI * 2;
-            double radius = 8 + p.getRandom().nextDouble() * 8;
+            double radius = minimum + p.getRandom().nextDouble() * spread;
             int x = (int)Math.floor(p.getX() + Math.cos(angle) * radius);
             int z = (int)Math.floor(p.getZ() + Math.sin(angle) * radius);
-            for (int dy = -2; dy <= 2; dy++) {
+            for (int dy = -4; dy <= 4; dy++) {
                 BlockPos spawn = new BlockPos(x, (int)Math.floor(p.getY()) + dy, z);
-                if (!level.getWorldBorder().isWithinBounds(spawn) || !level.isEmptyBlock(spawn) ||
+                if (!level.hasChunkAt(spawn) || !level.getWorldBorder().isWithinBounds(spawn) || !level.isEmptyBlock(spawn) ||
                     !level.isEmptyBlock(spawn.above()) || !level.getBlockState(spawn.below()).blocksMotion()) continue;
                 DiEntity di = DFcraft.DI.get().create(level);
-                if (di == null) return;
+                if (di == null) return false;
+                di.configure(p, stage);
                 float yaw = (float)(Math.atan2(p.getZ() - (z + .5), p.getX() - (x + .5)) * 180.0 / Math.PI) - 90;
                 di.moveTo(x + .5, spawn.getY(), z + .5, yaw, 0);
                 di.setYHeadRot(yaw);
-                level.addFreshEntity(di);
-                return;
+                return level.addFreshEntity(di);
             }
         }
+        return false;
     }
 
     private static void enter(ServerPlayer p, CompoundTag state) {
@@ -189,9 +193,15 @@ public final class GreyWorld {
             int dopamine = s.getInt("dopamine");
             if (dopamine <= 15) {
                 int glimpse = s.getInt("diGlimpse");
-                if (glimpse <= 0) { apparition(p); s.putInt("diGlimpse", 30); }
-                else s.putInt("diGlimpse", glimpse - 1);
-            } else s.putInt("diGlimpse", 0);
+                if (glimpse <= 0) {
+                    int stage = Math.clamp(s.getInt("diApproachStage"), 0, 2);
+                    if (apparition(p, stage)) s.putInt("diApproachStage", Math.min(2, stage + 1));
+                    s.putInt("diGlimpse", 30);
+                } else s.putInt("diGlimpse", glimpse - 1);
+            } else {
+                s.putInt("diGlimpse", 0);
+                s.putInt("diApproachStage", 0);
+            }
             if (dopamine > 0 || protection > 0 || s.getBoolean("greyActive")) {
                 s.putInt("diCountdown", 0);
                 return;
