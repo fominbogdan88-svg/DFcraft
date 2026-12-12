@@ -546,8 +546,7 @@ public final class DFcraft {
             case "nazar_start" -> NazarArena.start(p);
             case "dota" -> startSession(p, "dota", 20);
             case "dota_ogrmag" -> playDotaRound(p, s, 0);
-            case "dota_mag" -> playDotaRound(p, s, 1);
-            case "dota_archer" -> playDotaRound(p, s, 2);
+            case "dota_other", "dota_mag", "dota_archer" -> playDotaRound(p, s, 1);
             case "telegram" -> message(p, "Чат игроков доступен внутри телефона.");
             case "octopus" -> {
                 if (s.getString("octopusChat").isEmpty())

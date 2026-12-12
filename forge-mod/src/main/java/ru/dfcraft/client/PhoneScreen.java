@@ -13,6 +13,8 @@ import ru.dfcraft.PhoneNetwork;
 /** Phone UI; the server decides every result and sends the displayed state. */
 public final class PhoneScreen extends Screen {
     private static final ResourceLocation NAZAR_ARENA = ResourceLocation.fromNamespaceAndPath("dfcraft", "nazar_arena");
+    private static final ResourceLocation GREY_PIT = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_pit");
+    private static final ResourceLocation LEGACY_GREY_WORLD = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_world");
     private String page = "home";
     private EditBox input;
     private boolean spotifyMissing;
@@ -26,6 +28,11 @@ public final class PhoneScreen extends Screen {
     }
     private void go(String next) { page = next; rebuildWidgets(); }
     private void send(String action) { PhoneNetwork.send(action, ""); }
+    private static boolean phoneDisabled(Minecraft mc) {
+        if (mc.level == null) return false;
+        ResourceLocation dimension = mc.level.dimension().location();
+        return NAZAR_ARENA.equals(dimension) || GREY_PIT.equals(dimension) || LEGACY_GREY_WORLD.equals(dimension);
+    }
     /** Text remains a real accessible widget; only its visual skin is custom. */
     private static final class NeonButton extends Button {
         private final int accent;
@@ -59,7 +66,7 @@ public final class PhoneScreen extends Screen {
     }
     private Button button(String label, int x, int y, int w, Runnable action) {
         int accent = switch (label) {
-            case "TikTok", "18+", "ОГРМАГ", "Маг", "Лучник" -> 0xffff579f;
+            case "TikTok", "18+", "ОГРМАГ", "Другие герои" -> 0xffff579f;
             case "YouTube", "Dota", "Меч" -> 0xffff735f;
             case "Telegram", "Кирка" -> 0xff36d7f4;
             case "Плюшки", "Топор", "Лопата" -> 0xffbb78ff;
@@ -138,8 +145,7 @@ public final class PhoneScreen extends Screen {
                 }
                 case "dota" -> {
                     button("ОГРМАГ",x+10,y+92,87, () -> send("dota_ogrmag"));
-                    button("МАГ",x+103,y+92,87, () -> send("dota_mag"));
-                    button("ЛУЧНИК",x+10,y+117,87, () -> send("dota_archer"));
+                    button("Другие герои",x+103,y+92,87, () -> send("dota_other"));
                 }
                 case "perks" -> {
                     button("Кирка",x+10,y+62,87, () -> send("surge_pickaxe"));
@@ -197,7 +203,7 @@ public final class PhoneScreen extends Screen {
     @Override public void tick() {
         super.tick();
         var mc = Minecraft.getInstance();
-        if (mc.level != null && mc.level.dimension().location().equals(NAZAR_ARENA)) {
+        if (phoneDisabled(mc)) {
             mc.setScreen(null);
             return;
         }
@@ -284,10 +290,11 @@ public final class PhoneScreen extends Screen {
         case "admin" -> "Управление"; case "nazar" -> "Назар"; case "perks" -> "Плюшки";
         case "octopus", "shop", "order" -> "OCTOPUS"; default -> "Приложение";
     }; }
-    @Override public void onClose() {
+    @Override public void removed() {
         var mc = Minecraft.getInstance();
-        if (mc.level == null || !mc.level.dimension().location().equals(NAZAR_ARENA)) send("cancel");
-        super.onClose();
+        super.removed();
+        SpotifyPlayer.stopForPhoneExit();
+        if (!phoneDisabled(mc)) send("cancel");
     }
     // Screen.render may invoke this again just before it draws widgets.
     // Never let the default screen blur post-process the already drawn UI.

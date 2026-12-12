@@ -23,7 +23,7 @@ public final class SpotifyPlayer {
     private static SoundInstance playing;
     private static Boolean pendingPause, channelPaused;
     private static int warmup, heartbeat, previous = -1;
-    private static boolean lipstick, greySilenced, firstTrack = true;
+    private static boolean lipstick, greySilenced, firstTrack = true, suppressPlayback;
     private SpotifyPlayer() { }
     private static ResourceLocation id(int i) { return ResourceLocation.fromNamespaceAndPath("dfcraft", i == 0 ? "spotify_lipstick" : "spotify_" + i); }
     private static ResourceLocation file(int i) { return ResourceLocation.fromNamespaceAndPath("dfcraft", "sounds/music/" + (i == 0 ? "lipstick" : "spotify_" + i) + ".ogg"); }
@@ -37,15 +37,25 @@ public final class SpotifyPlayer {
     public static boolean available() { return !availableTracks(Minecraft.getInstance()).isEmpty(); }
     public static boolean paused() { return pendingPause != null ? pendingPause : PhoneClientState.get().spotifyPaused(); }
 
+    /** Stop audio immediately when the phone screen is dismissed; wait for server state before resuming. */
+    public static void stopForPhoneExit() {
+        suppressPlayback = true;
+        stop(Minecraft.getInstance());
+    }
+
     /** Called only from the play/pause button, never changes the selected track. */
     public static void toggle() {
         if (!PhoneClientState.get().spotifyActive()) {
-            if (available()) PhoneNetwork.send("spotify_start", "");
+            if (available()) {
+                suppressPlayback = false;
+                PhoneNetwork.send("spotify_start", "");
+            }
             return;
         }
         boolean pause = !paused();
         pendingPause = pause;
         if (pause) setChannelPaused(Minecraft.getInstance(), true);
+        else suppressPlayback = false;
         PhoneNetwork.send(pause ? "spotify_pause" : "spotify_resume", "");
     }
 
@@ -75,6 +85,10 @@ public final class SpotifyPlayer {
             return;
         }
         greySilenced = false;
+        if (suppressPlayback) {
+            if (!PhoneClientState.get().spotifyActive()) suppressPlayback = false;
+            else { stop(mc); return; }
+        }
         if (mc.player == null || mc.level == null || !PhoneClientState.get().spotifyActive()) {
             stop(mc); return;
         }
