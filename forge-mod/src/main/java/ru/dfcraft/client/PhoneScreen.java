@@ -1,6 +1,7 @@
 package ru.dfcraft.client;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
@@ -25,7 +26,7 @@ public final class PhoneScreen extends Screen {
         private final int accent;
         private final ResourceLocation icon;
         NeonButton(String text, int x, int y, int width, int accent, Runnable action) {
-            super(x, y, width, 20, Component.literal(text), b -> action.run(), DEFAULT_NARRATION);
+            super(x, y, width, 20, Component.literal(text).withStyle(ChatFormatting.BOLD), b -> action.run(), DEFAULT_NARRATION);
             this.accent = accent;
             String iconName = switch (text) {
                 case "TikTok" -> "tiktok";
@@ -34,7 +35,7 @@ public final class PhoneScreen extends Screen {
                 case "Dota" -> "dota2";
                 case "18+" -> "adult";
                 case "Плюшки" -> "perks";
-                case "ОКТОПУС" -> "octopus";
+                case "OCTOPUS" -> "octopus";
                 default -> null;
             };
             this.icon = iconName == null ? null : ResourceLocation.fromNamespaceAndPath("dfcraft", "textures/gui/apps/" + iconName + ".png");
@@ -56,7 +57,7 @@ public final class PhoneScreen extends Screen {
             case "YouTube", "Dota", "Меч" -> 0xffff735f;
             case "Telegram", "Защита", "Кирка" -> 0xff36d7f4;
             case "Плюшки", "Топор", "Лопата" -> 0xffbb78ff;
-            case "ОКТОПУС", "Быстрый заряд", "Магазин сахарочка", "Заказать" -> 0xff38e7bd;
+            case "OCTOPUS", "Быстрый заряд", "Магазин сахарочка", "Заказать" -> 0xff38e7bd;
             default -> 0xff7187fa;
         };
         addRenderableWidget(new NeonButton(label, x, y, w, accent, action));
@@ -71,7 +72,7 @@ public final class PhoneScreen extends Screen {
             button("18+", x+103,y+57,87, () -> { send("adult"); go("adult"); });
             button("Dota", x+10,y+82,87, () -> { send("dota"); go("dota"); });
             button("Плюшки", x+103,y+82,87, () -> go("perks"));
-            button("ОКТОПУС", x+10,y+107,180, () -> { send("octopus"); go("octopus"); });
+            button("OCTOPUS", x+10,y+107,180, () -> { send("octopus"); go("octopus"); });
         } else {
             button("Назад", x+10,y+170,87, () -> { send("cancel"); go("home"); });
             switch (page) {
@@ -92,7 +93,7 @@ public final class PhoneScreen extends Screen {
                 case "octopus" -> {
                     button("Заряд",x+10,y+107,87, () -> { send("octopus_charge"); go("app"); });
                     button("Магазин",x+103,y+107,87, () -> { send("shop"); go("shop"); });
-                    input = new EditBox(font,x+10,y+140,120,20,Component.literal("Сообщение ОКТОПУСУ"));
+                    input = new EditBox(font,x+10,y+140,120,20,Component.literal("Сообщение OCTOPUS"));
                     input.setMaxLength(160); addRenderableWidget(input);
                     button("→",x+135,y+140,55, () -> {
                         if (input != null && !input.getValue().isBlank()) {
@@ -134,7 +135,7 @@ public final class PhoneScreen extends Screen {
         var state = PhoneClientState.get();
         g.drawString(font,"DF",x+9,y+10,0xff69edec,false);
         g.drawString(font,state.dopamine()+"%",x+164,y+10,0xff8fffd3,false);
-        g.drawCenteredString(font, page.equals("home") ? "DF PHONE" : pageTitle(),x+100,y+10,0xffffffff);
+        g.drawCenteredString(font, Component.literal(page.equals("home") ? "DF PHONE" : pageTitle()).withStyle(ChatFormatting.BOLD),x+100,y+10,0xffa9fff2);
         g.fill(x+10,y+24,x+190,y+25,0xff6954a8);
         if (page.equals("home")) {
             g.fill(x+10,y+138,x+190,y+161,0xff151f38);
@@ -144,8 +145,17 @@ public final class PhoneScreen extends Screen {
         } else if (page.equals("chat") || page.equals("octopus")) {
             boolean octopus = page.equals("octopus");
             g.fill(x+9,y+30,x+191,y+(octopus ? 101 : 135),0xff121d32);
-            String conversation = octopus ? state.octopusChat() : state.chat();
-            var lines = font.split(Component.literal(conversation),174);
+            String conversation = octopus ? state.octopusChat().replace("ОКТОПУС:", "OCTOPUS:") : state.chat();
+            var styled = Component.empty();
+            for (String entry : conversation.split("\n", -1)) {
+                int colon = entry.indexOf(": ");
+                if (colon >= 0 && colon <= 32) {
+                    styled.append(Component.literal(entry.substring(0, colon + 1)).withStyle(ChatFormatting.BOLD, ChatFormatting.AQUA));
+                    styled.append(Component.literal(entry.substring(colon + 1)));
+                } else styled.append(Component.literal(entry));
+                styled.append(Component.literal("\n"));
+            }
+            var lines = font.split(styled,174);
             int start = Math.max(0,lines.size()-(octopus ? 6 : 9));
             for (int i=start;i<lines.size();i++) g.drawString(font,lines.get(i),x+13,y+35+(i-start)*10,octopus ? 0xffb7ffe6 : 0xffdefbff,false);
             if (octopus && state.status().contains("Подождите"))
@@ -163,7 +173,7 @@ public final class PhoneScreen extends Screen {
                 g.fill(x+9,y+118,x+191,y+164,0xaa10172d);
                 g.fill(x+9,y+118,x+11,y+164,0xfff782d1);
                 // Bound long feedback to the available panel, not over the navigation.
-                var lines = font.split(Component.literal(state.status()),174);
+                var lines = font.split(Component.literal(state.status().replace("ОКТОПУСА", "OCTOPUS").replace("ОКТОПУС", "OCTOPUS")),174);
                 for (int i=0;i<Math.min(4,lines.size());i++)
                     g.drawString(font,lines.get(i),x+14,y+122+i*10,0xffffd5ee,false);
             }
@@ -172,7 +182,7 @@ public final class PhoneScreen extends Screen {
     }
     private String pageTitle() { return switch(page) {
         case "chat" -> "Telegram"; case "adult" -> "18+"; case "dota" -> "Dota";
-        case "perks" -> "Плюшки"; case "octopus", "shop", "order" -> "ОКТОПУС"; default -> "Приложение";
+        case "perks" -> "Плюшки"; case "octopus", "shop", "order" -> "OCTOPUS"; default -> "Приложение";
     }; }
     @Override public void onClose() { send("cancel"); super.onClose(); }
     @Override public boolean isPauseScreen() { return false; }

@@ -201,8 +201,8 @@ public final class DFcraft {
                 s.putInt("views", s.getInt("views") + 1);
                 reward(p, 8, 2, 10);
                 if (s.getInt("views") == 40) {
-                    message(p, "Лента больше не радует. Проверьте сообщения ОКТОПУСА.");
-                    octopusLine(s, "ОКТОПУС: Лента больше не радует? У нас есть кое-что интереснее.");
+                    message(p, "Лента больше не радует. Проверьте сообщения OCTOPUS.");
+                    octopusLine(s, "OCTOPUS: Лента больше не радует? У нас есть кое-что интереснее.");
                 }
             }
             case "youtube" -> reward(p, 12, 3, 20);
@@ -283,10 +283,10 @@ public final class DFcraft {
         octopusLine(s, "Вы: " + text);
         String lower = text.toLowerCase(java.util.Locale.ROOT);
         String reply = lower.contains("сахар") || lower.contains("куп") || lower.contains("цен")
-            ? "ОКТОПУС: Загляните в магазин: доставка за алмазы. Осторожно, восстановление замедлится."
+            ? "OCTOPUS: Загляните в магазин: доставка за алмазы. Осторожно, восстановление замедлится."
             : lower.contains("заряд") || lower.contains("дофамин")
-                ? "ОКТОПУС: Быстрый заряд доступен прямо здесь. Мы позаботимся о вашем настроении."
-                : "ОКТОПУС: Мы вас слышим. Хотите заряд или сахарочек? Выберите кнопку ниже.";
+                ? "OCTOPUS: Быстрый заряд доступен прямо здесь. Мы позаботимся о вашем настроении."
+                : "OCTOPUS: Мы вас слышим. Хотите заряд или сахарочек? Выберите кнопку ниже.";
         octopusLine(s, reply);
         return 1;
     }
@@ -306,7 +306,7 @@ public final class DFcraft {
                 s.putInt("orderConfirm", 0);
             }
             case "tiktok" -> {
-                if (s.getInt("views") >= 40) { message(p, "Лента больше не радует. Проверьте сообщения ОКТОПУСА."); break; }
+                if (s.getInt("views") >= 40) { message(p, "Лента больше не радует. Проверьте сообщения OCTOPUS."); break; }
                 startSession(p, "tiktok", 3);
             }
             case "youtube" -> startSession(p, "youtube", 5);
@@ -322,7 +322,7 @@ public final class DFcraft {
             case "telegram" -> message(p, "Чат игроков доступен внутри телефона.");
             case "octopus" -> {
                 if (s.getString("octopusChat").isEmpty())
-                    octopusLine(s, "ОКТОПУС: Привет! Мы всегда рядом. Спроси нас о зарядке или сахарочке.");
+                    octopusLine(s, "OCTOPUS: Привет! Мы всегда рядом. Спроси нас о зарядке или сахарочке.");
             }
             case "octopus_charge" -> startSession(p, "octopus", 5);
             case "shop" -> message(p, "Сахарочек даёт сильный заряд, но затрудняет восстановление.");
@@ -376,7 +376,7 @@ public final class DFcraft {
         if (!event.getLevel().getBlockState(event.getPos()).is(FLYER.get()) &&
             !event.getLevel().getBlockState(event.getPos()).is(OCTOPUS_BANNER.get())) return;
         event.setCanceled(true);
-        p.displayClientMessage(Component.literal("◼ ОКТОПУС: когда привычная лента перестанет радовать, мы будем рядом."), true);
+        p.displayClientMessage(Component.literal("◼ OCTOPUS: когда привычная лента перестанет радовать, мы будем рядом."), true);
     }
 
     @SubscribeEvent public void login(PlayerEvent.PlayerLoggedInEvent event) {
@@ -521,7 +521,7 @@ public final class DFcraft {
         s.putInt("order", type);
         s.putInt("deliveryTimer", 30);
         message(p, "Заказ принят. Доставка через 30 секунд игры.");
-        octopusLine(s, "ОКТОПУС: Заказ принят. Доставим через 30 секунд игры.");
+        octopusLine(s, "OCTOPUS: Заказ принят. Доставим через 30 секунд игры.");
     }
 
     private static void deliverOrder(ServerPlayer p, CompoundTag s) {
@@ -538,8 +538,8 @@ public final class DFcraft {
         if (item == null) return;
         if (p.getInventory().add(new ItemStack(item))) {
             s.putInt("order", 0);
-            message(p, "ОКТОПУС доставил ваш заказ.");
-            octopusLine(s, "ОКТОПУС: Заказ доставлен в инвентарь. Спасибо, что выбрали нас.");
+            message(p, "OCTOPUS доставил ваш заказ.");
+            octopusLine(s, "OCTOPUS: Заказ доставлен в инвентарь. Спасибо, что выбрали нас.");
         }
     }
 

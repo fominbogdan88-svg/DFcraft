@@ -47,8 +47,8 @@ public final class NazarArena {
     static void offer(ServerPlayer p) {
         CompoundTag s = DFcraft.state(p);
         if (GreyWorld.inside(p) || inside(p) || s.getBoolean("nazarActive")) { say(p, "Встреча сейчас недоступна."); return; }
-        if (s.getInt("addiction") < 70) { say(p, "◼ ОКТОПУС: пока у нас нет для вас особого предложения."); return; }
-        p.sendSystemMessage(Component.literal("◼ ОКТОПУС: посетить закрытый офис? ").append(Component.literal("[Начать встречу]")
+        if (s.getInt("addiction") < 70) { say(p, "◼ OCTOPUS: пока у нас нет для вас особого предложения."); return; }
+        p.sendSystemMessage(Component.literal("◼ OCTOPUS: посетить закрытый офис? ").append(Component.literal("[Начать встречу]")
             .withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/nazar start")))));
     }
     private static void build(ServerLevel level, UUID host) {
@@ -74,7 +74,7 @@ public final class NazarArena {
             s.putBoolean("nazarActive", false);
             return false;
         }
-        say(p, "Вы в офисе ОКТОПУСА. Во второй фазе отключите три экрана, в третьей — центральный.");
+        say(p, "Вы в офисе OCTOPUS. Во второй фазе отключите три экрана, в третьей — центральный.");
         return true;
     }
     static int start(ServerPlayer p) {
@@ -132,7 +132,7 @@ public final class NazarArena {
             s.putBoolean("nazarBadgeGranted",true);
             var badge = DFcraft.NAZAR_BADGE.get().getDefaultInstance();
             if (!p.getInventory().add(badge)) p.drop(badge,false);
-            say(p,"Назар побеждён. Значок ОКТОПУСА — ваш.");
+            say(p,"Назар побеждён. Значок OCTOPUS — ваш.");
         } else if (!victory) say(p,"Встреча закончена. Вы вернулись обратно.");
         return true;
     }
