@@ -30,9 +30,12 @@ public final class TestCommands {
     static int resetTimers(CommandSourceStack source, ServerPlayer player) {
         var s = DFcraft.state(player);
         for (String key : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown",
-                "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown", "octopusChatCooldown", "surgeCooldown"})
+                "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown", "doubleWhopperCooldown", "octopusChatCooldown", "surgeCooldown"})
             s.putInt(key, 0);
+        s.remove("sessions");
         s.putString("session", ""); s.putInt("sessionTimer", 0);
+        s.putBoolean("spotifyActive", false); s.putBoolean("spotifyPaused", false);
+        s.putInt("spotifyLease", 0); s.putInt("lipstickLease", 0);
         PhoneNetwork.sync(player);
         source.sendSuccess(() -> Component.literal("Таймеры сброшены: " + player.getGameProfile().getName()), false);
         return 1;

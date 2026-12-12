@@ -153,26 +153,32 @@ public final class GreyWorld {
         state.putInt("sessionTimer", 0);
         state.remove("sessions");
         state.putBoolean("spotifyActive", false);
+        state.putBoolean("spotifyPaused", false);
         state.putInt("spotifyLease", 0);
         state.putInt("lipstickLease", 0);
         boolean moved = p.teleportTo(grey, pos(p, 3, 65, 4).getX() + .5, 65, pos(p, 3, 65, 4).getZ() + .5,
             Set.of(), p.getYRot(), p.getXRot());
         if (!moved) state.putBoolean("greyActive", false);
-        else { title(p); say(p, "Решите задания — или ударьте Ди, чтобы немедленно вернуться. Удар навсегда лишит мир красок и музыки: дофамин останется только у товаров OCTOPUS."); }
+        else {
+            state.putBoolean("addictionBarUnlocked", true);
+            title(p);
+            say(p, "Решите задания — или ударьте Ди, чтобы немедленно вернуться. Удар навсегда лишит мир красок и музыки; привычные приложения больше не принесут дофамин.");
+        }
     }
     private static boolean relocate(ServerPlayer p, CompoundTag s) {
         ResourceLocation id = ResourceLocation.tryParse(s.getString("returnDimension"));
         ServerLevel target = id == null ? null : p.getServer().getLevel(ResourceKey.create(Registries.DIMENSION, id));
-        double x = s.getDouble("returnX"), y = s.getDouble("returnY"), z = s.getDouble("returnZ");
-        if (target == null || !target.isEmptyBlock(BlockPos.containing(x, y, z)) ||
-            !target.isEmptyBlock(BlockPos.containing(x, y + 1, z)) ||
-            target.isEmptyBlock(BlockPos.containing(x, y - 1, z))) {
+        BlockPos safe = target == null ? null : SafeReturn.find(target,
+            s.getDouble("returnX"), s.getDouble("returnY"), s.getDouble("returnZ"), 6);
+        if (safe == null) {
             target = p.getServer().overworld();
             BlockPos spawn = target.getSharedSpawnPos();
-            x = spawn.getX() + .5; y = spawn.getY() + 1; z = spawn.getZ() + .5;
+            safe = SafeReturn.find(target, spawn.getX() + .5, spawn.getY() + 1, spawn.getZ() + .5, 16);
         }
-        if (!p.teleportTo(target, x, y, z, Set.of(), s.getFloat("returnYaw"), s.getFloat("returnPitch"))) {
-            say(p, "Не удалось вернуться. Попробуйте ещё раз.");
+        if (target == null || safe == null || !p.teleportTo(target,
+                safe.getX() + .5, safe.getY(), safe.getZ() + .5, Set.of(),
+                s.getFloat("returnYaw"), s.getFloat("returnPitch"))) {
+            say(p, "Не удалось найти безопасное место для возвращения. Попробуйте ещё раз.");
             return false;
         }
         return true;
@@ -180,7 +186,6 @@ public final class GreyWorld {
     private static void exit(ServerPlayer p, CompoundTag s) {
         if (!p.level().dimension().equals(DIMENSION) || !s.getBoolean("greyActive") || s.getInt("greySolved") != 7) return;
         if (!relocate(p, s)) return;
-        s.putInt("addiction", 0);
         s.putInt("phoneGrowStage", 0);
         s.putInt("phoneGrowTimer", 0);
         s.putInt("dopamine", 60);
@@ -206,11 +211,12 @@ public final class GreyWorld {
         s.putString("session", "");
         s.remove("sessions");
         s.putBoolean("spotifyActive", false);
+        s.putBoolean("spotifyPaused", false);
         s.putInt("spotifyLease", 0);
         s.putInt("lipstickLease", 0);
         closeTrialForBargain(p);
         PhoneNetwork.sync(p);
-        say(p, "Вы ударили Ди и вернулись. Мир навсегда серый и без музыки; дофамин приносят только товары и заряд OCTOPUS.");
+        say(p, "Вы ударили Ди и вернулись. Мир навсегда серый и без музыки; дофамин дают товары и заряд OCTOPUS, а также сообщения в группе «дабл воперр».");
         DFcraft.storyOctopus(p, "Мы видели, что произошло. Теперь вокруг всё кажется пустым? Не переживай. У нас есть то, что тебе нужно.");
         return true;
     }
@@ -282,7 +288,10 @@ public final class GreyWorld {
             if (p.tickCount % 20 != 0) return;
             int protection = s.getInt("diProtection");
             if (protection > 0) s.putInt("diProtection", protection - 1);
-            if (s.getBoolean("freedom")) { s.putInt("diGlimpse", 0); s.putInt("diCountdown", 0); return; }
+            // Hitting Di is an irreversible ending; never start another transfer for this player.
+            if (s.getBoolean("freedom") || s.getBoolean("diBargain")) {
+                s.putInt("diGlimpse", 0); s.putInt("diCountdown", 0); return;
+            }
             int dopamine = s.getInt("dopamine");
             if (dopamine <= 15) {
                 int glimpse = s.getInt("diGlimpse");

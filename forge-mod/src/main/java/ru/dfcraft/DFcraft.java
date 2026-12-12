@@ -214,6 +214,15 @@ public final class DFcraft {
     }
 
     private static void advanceSession(ServerPlayer p, CompoundTag s) {
+        if (NazarArena.inside(p)) {
+            boolean active = s.getBoolean("spotifyActive") || !s.getCompound("sessions").getAllKeys().isEmpty();
+            s.remove("sessions");
+            s.putString("session", ""); s.putInt("sessionTimer", 0);
+            s.putBoolean("spotifyActive", false); s.putBoolean("spotifyPaused", false);
+            s.putInt("spotifyLease", 0); s.putInt("lipstickLease", 0);
+            if (active) message(p, "Телефонные приложения отключены на время встречи.");
+            return;
+        }
         CompoundTag sessions = s.getCompound("sessions");
         String legacy = s.getString("session");
         if (sessions.getAllKeys().isEmpty() && !legacy.isEmpty() && !legacy.equals("spotify")) {
@@ -224,15 +233,19 @@ public final class DFcraft {
             s.putString("session", "");
             s.putInt("sessionTimer", 0);
             s.remove("sessions");
+            s.putBoolean("spotifyActive", false);
+            s.putBoolean("spotifyPaused", false);
+            s.putInt("spotifyLease", 0);
+            s.putInt("lipstickLease", 0);
             message(p, "Сеанс прерван: телефон больше не в инвентаре.");
             return;
         }
         String session = s.getString("session");
         if (s.getBoolean("spotifyActive")) {
             if (GreyWorld.inside(p) || NazarArena.inside(p) || s.getBoolean("diBargain") || s.getInt("spotifyLease") <= 0) {
-                s.putBoolean("spotifyActive", false);
+                s.putBoolean("spotifyActive", false); s.putBoolean("spotifyPaused", false);
                 s.putString("session", "");
-                s.putInt("spotifyLease", 0);
+                s.putInt("spotifyLease", 0); s.putInt("lipstickLease", 0);
                 message(p, "Музыка остановлена.");
             } else if (!s.getBoolean("spotifyPaused")) {
                 s.putInt("spotifyLease", s.getInt("spotifyLease") - 1);
@@ -342,6 +355,47 @@ public final class DFcraft {
         return 1;
     }
 
+    private static void doubleWhopperLine(CompoundTag state, String line) {
+        String history = state.getString("doubleWhopperChat") + line + "\n";
+        while (history.length() > 1800 && history.indexOf('\n') >= 0)
+            history = history.substring(history.indexOf('\n') + 1);
+        state.putString("doubleWhopperChat", history);
+    }
+
+    /** The group never stores or broadcasts the submitted text: the server replaces it with a fixed line. */
+    static int doubleWhopperChat(ServerPlayer sender, String text) {
+        if (GreyWorld.inside(sender) || NazarArena.inside(sender)) {
+            message(sender, "Telegram здесь недоступен."); return 0;
+        }
+        if (!hasPhone(sender)) { message(sender, "Для чата нужен телефон."); return 0; }
+        String submitted = text == null ? "" : text.strip().replace('\n', ' ').replace('\r', ' ');
+        if (submitted.isEmpty() || submitted.length() > 160) {
+            message(sender, "Сообщение должно содержать от 1 до 160 символов."); return 0;
+        }
+        CompoundTag state = state(sender);
+        if (state.getInt("doubleWhopperCooldown") > 0) {
+            message(sender, "Подождите перед следующим сообщением в группе."); return 0;
+        }
+        state.putInt("doubleWhopperCooldown", 3);
+        String[] replacements = {"ебать карину", "дрочить писюн"};
+        String replacement = replacements[sender.getRandom().nextInt(replacements.length)];
+        String line = sender.getGameProfile().getName() + ": " + replacement;
+        for (ServerPlayer recipient : sender.getServer().getPlayerList().getPlayers()) {
+            if (!hasPhone(recipient)) continue;
+            doubleWhopperLine(state(recipient), line);
+            PhoneNetwork.sync(recipient);
+        }
+        int gained = 0;
+        if (!state.getBoolean("freedom")) {
+            int before = state.getInt("dopamine");
+            int after = Math.min(100, before + 5);
+            state.putInt("dopamine", after);
+            gained = after - before;
+        }
+        message(sender, "Сообщение заменено на «" + replacement + "». Дофамин +" + gained + ".");
+        return 1;
+    }
+
     private static void octopusLine(CompoundTag s, String line) {
         String history = s.getString("octopusChat") + line + "\n";
         while (history.length() > 1800 && history.indexOf('\n') >= 0)
@@ -410,10 +464,12 @@ public final class DFcraft {
                 s.putInt("spotifyLease", 0);
                 s.putInt("lipstickLease", 0);
                 s.putBoolean("spotifyActive", false);
+                s.putBoolean("spotifyPaused", false);
                 message(p, "Все приложения закрыты без награды.");
                 s.putBoolean("confirm", false);
                 s.putInt("orderConfirm", 0);
             }
+            case "dismiss_status" -> s.putString("phoneStatus", "");
             case "spotify_start" -> {
                 if (s.getBoolean("diBargain")) { message(p, "Музыка больше не играет."); break; }
                 s.putBoolean("spotifyActive", true);
@@ -466,6 +522,7 @@ public final class DFcraft {
                 if (s.getBoolean("spotifyActive")) {
                     s.putBoolean("spotifyActive", false);
                     s.putString("session", ""); s.putInt("sessionTimer", 0); s.putInt("spotifyLease", 0); s.putInt("lipstickLease", 0);
+                    s.putBoolean("spotifyPaused", false);
                     CompoundTag sessions = s.getCompound("sessions");
                     if (!sessions.getAllKeys().isEmpty()) {
                         String next = sessions.getAllKeys().iterator().next();
@@ -486,9 +543,7 @@ public final class DFcraft {
             case "surge_shovel" -> Surge.request(p, 2);
             case "surge_sword" -> Surge.request(p, 3);
             case "nazar" -> NazarArena.offer(p);
-            case "nazar_start" -> {
-                if (NazarArena.start(p) == 0) message(p, "Встреча недоступна. Нужна зависимость не ниже " + NazarArena.REQUIRED_ADDICTION + "%.");
-            }
+            case "nazar_start" -> NazarArena.start(p);
             case "dota" -> startSession(p, "dota", 20);
             case "dota_ogrmag" -> playDotaRound(p, s, 0);
             case "dota_mag" -> playDotaRound(p, s, 1);
@@ -524,6 +579,7 @@ public final class DFcraft {
                 s.putInt("spotifyLease", 0);
                 s.putInt("lipstickLease", 0);
                 s.putBoolean("spotifyActive", false);
+                s.putBoolean("spotifyPaused", false);
                 message(p, "Все приложения закрыты.");
                 if (s.getInt("restCooldown") > 0) { message(p, "Пауза пока недоступна."); break; }
                 int recovery = s.getInt("sugarRecovery") > 0 ? 2 : 4;
@@ -553,8 +609,10 @@ public final class DFcraft {
                 .then(Commands.literal("status").executes(c -> {
                     ServerPlayer p = c.getSource().getPlayerOrException();
                     CompoundTag s = state(p);
-                    p.sendSystemMessage(Component.literal("Дофамин " + s.getInt("dopamine") + "%, зависимость " +
-                        s.getInt("addiction") + "%."));
+                    String report = "Дофамин " + s.getInt("dopamine") + "%.";
+                    if (s.getBoolean("addictionBarUnlocked")) report += " Зависимость " + s.getInt("addiction") + "%.";
+                    else report += " Шкала зависимости пока скрыта.";
+                    p.sendSystemMessage(Component.literal(report));
                     return 1;
                 }))
                 .then(Commands.argument("action", StringArgumentType.word())
@@ -578,6 +636,27 @@ public final class DFcraft {
         p.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, .2f, .8f);
     }
 
+    private static void updateAddictionBar(ServerPlayer p, CompoundTag s) {
+        if (GreyWorld.inside(p) || s.getBoolean("greyActive") || s.getBoolean("freedom") || s.getBoolean("diBargain"))
+            s.putBoolean("addictionBarUnlocked", true);
+        UUID id = p.getUUID();
+        ServerBossEvent dependency = addictionBars.get(id);
+        if (!s.getBoolean("addictionBarUnlocked")) {
+            if (dependency != null) {
+                dependency.removeAllPlayers();
+                addictionBars.remove(id);
+            }
+            return;
+        }
+        if (dependency == null) {
+            dependency = new ServerBossEvent(Component.literal("Зависимость"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
+            addictionBars.put(id, dependency);
+        }
+        // Reattach after player respawn when Minecraft has replaced the ServerPlayer instance.
+        dependency.addPlayer(p);
+        dependency.setProgress(Math.clamp(s.getInt("addiction") / 100f, 0f, 1f));
+    }
+
     @SubscribeEvent public void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
         CompoundTag s = state(p);
@@ -594,12 +673,9 @@ public final class DFcraft {
             ServerBossEvent bar = new ServerBossEvent(Component.literal("Дофамин"), BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
             bar.addPlayer(p);
             bars.put(p.getUUID(), bar);
-            if (s.getBoolean("diBargain")) {
-                ServerBossEvent dependency = new ServerBossEvent(Component.literal("Зависимость"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
-                dependency.addPlayer(p);
-                addictionBars.put(p.getUUID(), dependency);
-            }
+
         }
+        updateAddictionBar(p, s);
         PhoneNetwork.sync(p);
     }
 
@@ -607,11 +683,9 @@ public final class DFcraft {
         CompoundTag s = state(p);
         s.putBoolean("freedom", true);
         s.putInt("dopamine", 60);
-        s.putInt("addiction", 0);
         ServerBossEvent bar = bars.remove(p.getUUID());
         if (bar != null) bar.removeAllPlayers();
-        ServerBossEvent dependency = addictionBars.remove(p.getUUID());
-        if (dependency != null) dependency.removeAllPlayers();
+        updateAddictionBar(p, s);
         var advancement = p.getServer().getAdvancements().get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(ID, "freedom"));
         if (advancement != null) p.getAdvancements().award(advancement, "freed");
         PhoneNetwork.sync(p);
@@ -624,8 +698,11 @@ public final class DFcraft {
             s.putBoolean("confirm", false);
             s.putInt("orderConfirm", 0);
             s.putInt("sugarConfirmTimer", 0);
-            if (s.getString("session").equals("spotify")) {
-                s.putString("session", ""); s.putInt("spotifyLease", 0); s.putInt("sessionTimer", 0);
+            if (s.getBoolean("spotifyActive")) {
+                boolean primarySpotify = s.getString("session").equals("spotify");
+                s.putBoolean("spotifyActive", false); s.putBoolean("spotifyPaused", false);
+                s.putInt("spotifyLease", 0); s.putInt("lipstickLease", 0);
+                if (primarySpotify) { s.putString("session", ""); s.putInt("sessionTimer", 0); }
             }
         }
         ServerBossEvent bar = bars.remove(id);
@@ -635,17 +712,44 @@ public final class DFcraft {
         if (bar != null) bar.removeAllPlayers();
     }
 
+    @SubscribeEvent public void respawn(PlayerEvent.PlayerRespawnEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer p)) return;
+        UUID id = p.getUUID();
+        ServerBossEvent dopamine = bars.get(id);
+        if (dopamine != null) {
+            dopamine.removeAllPlayers();
+            CompoundTag s = state(p);
+            if (!s.getBoolean("freedom") || s.getInt("sugarVisionSeconds") > 0) dopamine.addPlayer(p);
+        }
+        ServerBossEvent dependency = addictionBars.get(id);
+        if (dependency != null) dependency.removeAllPlayers();
+        updateAddictionBar(p, state(p));
+        PhoneNetwork.sync(p);
+    }
+
     @SubscribeEvent public void clonePlayer(PlayerEvent.Clone event) {
         if (event.getOriginal().getPersistentData().contains(DATA))
             event.getEntity().getPersistentData().put(DATA, event.getOriginal().getPersistentData().getCompound(DATA).copy());
     }
 
     static void naturalReward(ServerPlayer p, int amount) {
+        if (amount <= 0) return;
         CompoundTag s = state(p);
-        int available = Math.max(0, 12 - s.getInt("naturalTotal"));
-        int credited = Math.min(available, amount);
-        if (credited == 0) return;
-        s.putInt("naturalTotal", s.getInt("naturalTotal") + credited);
+        long now = s.getLong("naturalClock");
+        long[] stored = s.getLongArray("naturalRewardTimes");
+        long[] recent = new long[stored.length];
+        int count = 0;
+        for (long timestamp : stored) {
+            if (timestamp <= now && now - timestamp < 60) recent[count++] = timestamp;
+        }
+        int credited = Math.min(Math.max(0, 12 - count), amount);
+        if (credited <= 0) {
+            if (count != stored.length) s.putLongArray("naturalRewardTimes", java.util.Arrays.copyOf(recent, count));
+            return;
+        }
+        long[] updated = java.util.Arrays.copyOf(recent, count + credited);
+        java.util.Arrays.fill(updated, count, updated.length, now);
+        s.putLongArray("naturalRewardTimes", updated);
         if (!s.getBoolean("freedom") && !s.getBoolean("diBargain")) addToleratedDopamine(p, s, credited);
     }
 
@@ -779,25 +883,16 @@ public final class DFcraft {
             bar.removeAllPlayers();
             bars.remove(p.getUUID());
         } else if (bar != null) {
+            // Respawn replaces the ServerPlayer instance; reattach this player's personal bar.
+            bar.addPlayer(p);
             bar.setName(Component.literal(happiness > 0 ? "Счастье" : "Дофамин"));
             bar.setColor(happiness > 0 ? BossEvent.BossBarColor.YELLOW : BossEvent.BossBarColor.PURPLE);
             bar.setProgress(happiness > 0 ? happiness / 300f : Math.clamp(s.getInt("dopamine") / 100f, 0f, 1f));
         }
-        ServerBossEvent dependency = addictionBars.get(p.getUUID());
-        if (dependency == null && s.getBoolean("diBargain")) {
-            dependency = new ServerBossEvent(Component.literal("Зависимость"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
-            dependency.addPlayer(p);
-            addictionBars.put(p.getUUID(), dependency);
-        }
-        if (dependency != null && !s.getBoolean("diBargain")) {
-            dependency.removeAllPlayers();
-            addictionBars.remove(p.getUUID());
-            dependency = null;
-        }
-        if (dependency != null) dependency.setProgress(Math.clamp(s.getInt("addiction") / 100f, 0f, 1f));
+        updateAddictionBar(p, s);
         int ticks = s.getInt("ticks") + 1;
         s.putInt("ticks", ticks);
-        if (s.getString("session").equals("spotify") && !s.getBoolean("spotifyPaused") && s.getInt("lipstickLease") > 0 && !GreyWorld.inside(p) && !NazarArena.inside(p)) {
+        if (s.getBoolean("spotifyActive") && !s.getBoolean("spotifyPaused") && s.getInt("lipstickLease") > 0 && !GreyWorld.inside(p) && !NazarArena.inside(p)) {
             // Refresh continuously while playing; the short remaining duration expires on pause.
             maintainEffect(lipstickEffects, p, MobEffects.MOVEMENT_SPEED, 6, 1);
             maintainEffect(lipstickEffects, p, MobEffects.DAMAGE_BOOST, 6, 0);
@@ -811,7 +906,7 @@ public final class DFcraft {
         }
         if (ticks % 20 != 0) return;
         applyDopamineEffects(p, s.getInt("dopamine"));
-        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown", "octopusChatCooldown", "lipstickLease", "lipstickCooldown"})
+        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown", "doubleWhopperCooldown", "octopusChatCooldown", "lipstickLease", "lipstickCooldown"})
             if (s.getInt(timer) > 0) s.putInt(timer, s.getInt(timer) - 1);
         if (!s.getBoolean("freedom") && !s.getBoolean("diBargain") && !GreyWorld.inside(p) &&
             !NazarArena.inside(p) && hasPhone(p) && s.getInt("addiction") >= 25 && !s.getBoolean("storyAddictionNotice")) {
@@ -847,18 +942,16 @@ public final class DFcraft {
         if (s.getInt("sugarVisionSeconds") > 0) s.putInt("sugarVisionSeconds", s.getInt("sugarVisionSeconds") - 1);
         deliverOrder(p, s);
         advanceSession(p, s);
-        int naturalWindow = s.getInt("naturalWindow") + 1;
-        if (naturalWindow >= 60) { naturalWindow = 0; s.putInt("naturalTotal", 0); }
-        s.putInt("naturalWindow", naturalWindow);
+        // Player-local online clock: rewards expire individually after a sliding 60-second window.
+        s.putLong("naturalClock", s.getLong("naturalClock") + 1);
         int seconds = s.getInt("seconds") + 1;
         if (seconds >= 30) seconds = 0;
         s.putInt("seconds", seconds);
         if (GreyWorld.inside(p)) { PhoneNetwork.sync(p); return; }
-        boolean spotifyPlaying = s.getString("session").equals("spotify") &&
+        boolean spotifyPlaying = s.getBoolean("spotifyActive") &&
             !s.getBoolean("spotifyPaused") && s.getInt("spotifyLease") > 0 && !NazarArena.inside(p);
         if (s.getBoolean("freedom")) {
             s.putInt("dopamine", 60);
-            s.putInt("addiction", 0);
         } else if (!spotifyPlaying) {
             // 12 seconds per point at zero addiction, 3 seconds at full addiction.
             // The bargain fixes the rate at 12 seconds per point (20 minutes total).

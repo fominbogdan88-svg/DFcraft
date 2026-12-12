@@ -16,10 +16,12 @@ public final class PhoneNetwork {
     public record Action(String action, String text) { }
     public record Trial(String[] options, String feedback, boolean close) { }
     public record State(int dopamine, String status, String session, int timer, int cooldown, int views,
-                        int dotaChoice, int dotaStep, boolean dotaCompleted, String chat, String octopusChat, boolean nazarEligible, boolean spotifyPaused, boolean diBargain, boolean sugarVision,
-                        int sparkPrice, int wavePrice, int blackPrice) { }
+                        int dotaChoice, int dotaStep, boolean dotaCompleted, String chat, String octopusChat,
+                        String doubleWhopperChat, boolean nazarEligible, boolean nazarStartAllowed,
+                        boolean spotifyActive, boolean spotifyPaused,
+                        boolean diBargain, boolean sugarVision, int sparkPrice, int wavePrice, int blackPrice) { }
     private static final SimpleChannel CHANNEL = ChannelBuilder.named("dfcraft:phone")
-        .networkProtocolVersion(7).simpleChannel();
+        .networkProtocolVersion(9).simpleChannel();
     static {
         CHANNEL.messageBuilder(Action.class, NetworkDirection.PLAY_TO_SERVER)
             .encoder((msg, buf) -> { buf.writeUtf(msg.action(), 32); buf.writeUtf(msg.text(), 160); })
@@ -30,6 +32,7 @@ public final class PhoneNetwork {
                 if (msg.action().equals("trial_answer")) { GreyWorld.answer(p, msg.text()); return; }
                 if (msg.action().equals("nazar_join")) { DFcraft.joinNazar(p, msg.text()); sync(p); return; }
                 if (msg.action().equals("chat_message")) DFcraft.chat(p, msg.text());
+                else if (msg.action().equals("group_message")) DFcraft.doubleWhopperChat(p, msg.text());
                 else if (msg.action().equals("octo_message")) DFcraft.octopusChat(p, msg.text());
                 else if (!msg.action().equals("sync")) DFcraft.action(p, msg.action());
                 sync(p);
@@ -39,11 +42,15 @@ public final class PhoneNetwork {
                 buf.writeVarInt(msg.dopamine()); buf.writeUtf(msg.status(), 512); buf.writeUtf(msg.session(), 32);
                 buf.writeVarInt(msg.timer()); buf.writeVarInt(msg.cooldown()); buf.writeVarInt(msg.views());
                 buf.writeVarInt(msg.dotaChoice()); buf.writeVarInt(msg.dotaStep()); buf.writeBoolean(msg.dotaCompleted());
-                buf.writeUtf(msg.chat(), 2048); buf.writeUtf(msg.octopusChat(), 2048); buf.writeBoolean(msg.nazarEligible()); buf.writeBoolean(msg.spotifyPaused()); buf.writeBoolean(msg.diBargain()); buf.writeBoolean(msg.sugarVision());
+                buf.writeUtf(msg.chat(), 2048); buf.writeUtf(msg.octopusChat(), 2048); buf.writeUtf(msg.doubleWhopperChat(), 2048);
+                buf.writeBoolean(msg.nazarEligible()); buf.writeBoolean(msg.nazarStartAllowed());
+                buf.writeBoolean(msg.spotifyActive()); buf.writeBoolean(msg.spotifyPaused());
+                buf.writeBoolean(msg.diBargain()); buf.writeBoolean(msg.sugarVision());
                 buf.writeVarInt(msg.sparkPrice()); buf.writeVarInt(msg.wavePrice()); buf.writeVarInt(msg.blackPrice());
             })
             .decoder(buf -> new State(buf.readVarInt(), buf.readUtf(512), buf.readUtf(32), buf.readVarInt(),
-                buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean(), buf.readUtf(2048), buf.readUtf(2048), buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean(),
+                buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readVarInt(), buf.readBoolean(), buf.readUtf(2048), buf.readUtf(2048),
+                buf.readUtf(2048), buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean(), buf.readBoolean(),
                 buf.readVarInt(), buf.readVarInt(), buf.readVarInt()))
             .consumerMainThread((msg, ctx) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> PhoneClientState.receive(msg)))
             .add();
@@ -75,7 +82,11 @@ public final class PhoneNetwork {
         var s = DFcraft.state(p);
         CHANNEL.send(new State(s.getBoolean("freedom") ? -1 : s.getInt("dopamine"), s.getString("phoneStatus"), s.getString("session"),
             s.getInt("sessionTimer"), s.getInt("cooldown"), s.getInt("views"), s.getInt("dotaChoice"),
-            s.getInt("dotaStep"), s.getBoolean("dotaCompleted"), s.getString("phoneChat"), s.getString("octopusChat"), s.getInt("addiction") >= NazarArena.REQUIRED_ADDICTION, s.getBoolean("spotifyPaused"), s.getBoolean("diBargain"), s.getInt("sugarVisionSeconds") > 0,
+            s.getInt("dotaStep"), s.getBoolean("dotaCompleted"), s.getString("phoneChat"), s.getString("octopusChat"),
+            s.getString("doubleWhopperChat"), s.getInt("addiction") >= NazarArena.REQUIRED_ADDICTION || NazarArena.hasActiveEncounter(p),
+            s.getBoolean("nazarAutoEncountered") && s.getInt("addiction") >= NazarArena.REQUIRED_ADDICTION,
+            s.getBoolean("spotifyActive"), s.getBoolean("spotifyPaused"), s.getBoolean("diBargain"),
+            s.getInt("sugarVisionSeconds") > 0,
             DFcraft.sugarPrice(1, s), DFcraft.sugarPrice(2, s), DFcraft.sugarPrice(3, s)),
             PacketDistributor.PLAYER.with(p));
     }

@@ -3,6 +3,7 @@ package ru.dfcraft.client;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -14,8 +15,10 @@ import ru.dfcraft.DFcraft;
 @Mod.EventBusSubscriber(modid = DFcraft.ID, value = Dist.CLIENT)
 public final class SugarResourcePack {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final String PACK_ID = "file/tooniverse_32x_v1.3.3_for_1.20.6-1.21.zip";
-    private static final String PACK_NAME = "tooniverse_32x_v1.3.3_for_1.20.6-1.21.zip";
+    private static final String PACK_ID = "file/Candy Texture Pack.zip";
+    private static final String PACK_NAME = "Candy Texture Pack.zip";
+    private static final ResourceLocation GREY_PIT = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_pit");
+    private static final ResourceLocation LEGACY_GREY_WORLD = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_world");
     private static boolean addedByMod, attempted, reloading;
     private SugarResourcePack() { }
 
@@ -25,15 +28,16 @@ public final class SugarResourcePack {
             reloading = false;
             if (error != null) {
                 LOGGER.error("DFcraft: resource-pack reload failed", error);
-                if (mc.player != null) mc.player.sendSystemMessage(Component.literal("DFcraft: не удалось загрузить ресурспак Tooniverse."));
+                if (mc.player != null) mc.player.sendSystemMessage(Component.literal("DFcraft: не удалось загрузить Candy Texture Pack."));
             }
         }));
     }
 
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        boolean desired = mc.level != null && mc.player != null && PhoneClientState.get().sugarVision() &&
-            !mc.level.dimension().location().equals(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_pit"));
+        ResourceLocation dimension = mc.level == null ? null : mc.level.dimension().location();
+        boolean greyDimension = GREY_PIT.equals(dimension) || LEGACY_GREY_WORLD.equals(dimension);
+        boolean desired = mc.level != null && mc.player != null && PhoneClientState.get().sugarVision() && !greyDimension;
         if (reloading) return;
         var repository = mc.getResourcePackRepository();
         if (!desired) {

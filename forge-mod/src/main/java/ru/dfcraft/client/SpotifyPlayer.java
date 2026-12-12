@@ -39,7 +39,7 @@ public final class SpotifyPlayer {
 
     /** Called only from the play/pause button, never changes the selected track. */
     public static void toggle() {
-        if (!PhoneClientState.get().session().equals("spotify")) {
+        if (!PhoneClientState.get().spotifyActive()) {
             if (available()) PhoneNetwork.send("spotify_start", "");
             return;
         }
@@ -75,7 +75,7 @@ public final class SpotifyPlayer {
             return;
         }
         greySilenced = false;
-        if (mc.player == null || mc.level == null || !PhoneClientState.get().session().equals("spotify")) {
+        if (mc.player == null || mc.level == null || !PhoneClientState.get().spotifyActive()) {
             stop(mc); return;
         }
         // Vanilla background music is separate from the phone sound and otherwise
