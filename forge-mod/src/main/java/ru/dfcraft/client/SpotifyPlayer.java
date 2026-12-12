@@ -29,7 +29,7 @@ public final class SpotifyPlayer {
     private static ResourceLocation file(int i) { return ResourceLocation.fromNamespaceAndPath("dfcraft", "sounds/music/" + (i == 0 ? "lipstick" : "spotify_" + i) + ".ogg"); }
     private static List<Integer> availableTracks(Minecraft mc) {
         List<Integer> tracks = new ArrayList<>();
-        for (int i = 0; i <= 10; i++)
+        for (int i = 0; i <= 20; i++)
             if (mc.getResourceManager().getResource(file(i)).isPresent() && mc.getSoundManager().getSoundEvent(id(i)) != null)
                 tracks.add(i);
         return tracks;

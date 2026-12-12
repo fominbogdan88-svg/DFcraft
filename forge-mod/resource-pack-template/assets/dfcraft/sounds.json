@@ -86,5 +86,85 @@
         "stream": true
       }
     ]
+  },
+  "spotify_11": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_11",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_12": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_12",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_13": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_13",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_14": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_14",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_15": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_15",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_16": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_16",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_17": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_17",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_18": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_18",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_19": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_19",
+        "stream": true
+      }
+    ]
+  },
+  "spotify_20": {
+    "sounds": [
+      {
+        "name": "dfcraft:music/spotify_20",
+        "stream": true
+      }
+    ]
   }
 }
