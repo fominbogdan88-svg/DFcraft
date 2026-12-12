@@ -94,6 +94,57 @@ public final class DFcraft {
         message(p, "Получен заряд: +" + dopamine);
     }
 
+    private static void startSession(ServerPlayer p, String session, int duration) {
+        CompoundTag s = state(p);
+        if (!s.getString("session").isEmpty()) { message(p, "Другое приложение ещё открыто."); return; }
+        if (s.getInt("cooldown") > 0) { message(p, "Телефон ещё занят."); return; }
+        s.putString("session", session);
+        s.putInt("sessionTimer", duration);
+        message(p, "Приложение открыто на " + duration + " с. Нажмите «Пауза», чтобы закрыть без награды.");
+    }
+
+    private static void advanceSession(ServerPlayer p, CompoundTag s) {
+        String session = s.getString("session");
+        if (session.isEmpty()) return;
+        if (!hasPhone(p)) {
+            s.putString("session", "");
+            s.putInt("sessionTimer", 0);
+            message(p, "Сеанс прерван: телефон больше не в инвентаре.");
+            return;
+        }
+        int remaining = s.getInt("sessionTimer") - 1;
+        s.putInt("sessionTimer", remaining);
+        if (remaining > 0) return;
+        s.putString("session", "");
+        switch (session) {
+            case "tiktok" -> {
+                if (s.getInt("views") >= 40) return;
+                s.putInt("views", s.getInt("views") + 1);
+                reward(p, 8, 2, 10);
+                if (s.getInt("views") == 40) message(p, "Лента больше не радует. ОКТОПУС разблокирован.");
+            }
+            case "youtube" -> reward(p, 12, 3, 20);
+            case "dota" -> reward(p, 20, 5, 45);
+            case "octopus" -> reward(p, 15, 4, 25);
+            case "adult" -> reward(p, 18, 5, 30);
+            default -> { }
+        }
+    }
+
+    private static int chat(ServerPlayer sender, String text) {
+        if (!hasPhone(sender)) { message(sender, "Для чата нужен телефон."); return 0; }
+        text = text.strip();
+        if (text.isEmpty() || text.length() > 160) { message(sender, "Сообщение должно содержать от 1 до 160 символов."); return 0; }
+        CompoundTag s = state(sender);
+        if (s.getInt("chatCooldown") > 0) { message(sender, "Подождите перед следующим сообщением."); return 0; }
+        s.putInt("chatCooldown", 3);
+        Component content = Component.literal("[Telegram] ").withStyle(ChatFormatting.AQUA)
+            .append(Component.literal(sender.getGameProfile().getName() + ": " + text).withStyle(ChatFormatting.WHITE));
+        for (ServerPlayer recipient : sender.getServer().getPlayerList().getPlayers())
+            if (hasPhone(recipient)) recipient.sendSystemMessage(content);
+        return 1;
+    }
+
     private static int action(ServerPlayer p, String action) {
         if (!hasPhone(p)) { message(p, "Нужен телефон в инвентаре."); return 0; }
         CompoundTag s = state(p);
@@ -101,13 +152,15 @@ public final class DFcraft {
             case "menu" -> menu(p);
             case "tiktok" -> {
                 if (s.getInt("views") >= 40) { message(p, "Лента больше не радует. ОКТОПУС разблокирован."); break; }
-                if (s.getInt("cooldown") == 0) s.putInt("views", s.getInt("views") + 1);
-                reward(p, 8, 2, 10);
+                startSession(p, "tiktok", 3);
             }
-            case "youtube" -> reward(p, 12, 3, 20);
-            case "dota" -> reward(p, 20, 5, 45);
+            case "youtube" -> startSession(p, "youtube", 5);
+            case "dota" -> startSession(p, "dota", 20);
             case "telegram" -> {
-                message(p, "Чат игроков: используйте общий чат сервера.");
+                p.sendSystemMessage(Component.literal("Чат игроков: ").append(Component.literal("[Написать сообщение]")
+                    .withStyle(style -> style.withColor(ChatFormatting.AQUA).withClickEvent(
+                        new ClickEvent(ClickEvent.Action.SUGGEST_COMMAND, "/octochat ")))));
+                message(p, "Сообщение увидят игроки сервера, у которых есть телефон.");
                 if (s.getInt("views") >= 40) p.sendSystemMessage(button("ОКТОПУС", "octopus"));
                 else message(p, "ОКТОПУС ещё заблокирован.");
             }
@@ -118,14 +171,14 @@ public final class DFcraft {
             }
             case "octopus_charge" -> {
                 if (s.getInt("views") < 40) { message(p, "ОКТОПУС ещё заблокирован."); break; }
-                reward(p, 15, 4, 25);
+                startSession(p, "octopus", 5);
             }
             case "shop" -> {
                 if (s.getInt("views") < 40) { message(p, "ОКТОПУС ещё заблокирован."); break; }
-                p.sendSystemMessage(Component.literal("Сахар даёт сильный заряд, но затрудняет восстановление. ")
-                    .append(button("Искра: 1 алмаз", "buy_spark"))
-                    .append(button("Волна: 2 алмаза", "buy_wave"))
-                    .append(button("Чёрный: 4 алмаза", "buy_black")));
+                p.sendSystemMessage(Component.literal("Сахарочек даёт сильный заряд, но затрудняет восстановление. ")
+                    .append(button("Сахарочек «Искра»: 1 алмаз", "buy_spark"))
+                    .append(button("Сахарочек «Волна»: 2 алмаза", "buy_wave"))
+                    .append(button("Чёрный сахарочек: 4 алмаза", "buy_black")));
             }
             case "buy_spark", "buy_wave", "buy_black" -> {
                 if (s.getInt("views") < 40) { message(p, "ОКТОПУС ещё заблокирован."); break; }
@@ -146,9 +199,14 @@ public final class DFcraft {
             case "yes" -> {
                 if (!s.getBoolean("confirm")) { message(p, "Сначала откройте подтверждение."); break; }
                 s.putBoolean("confirm", false);
-                reward(p, 18, 5, 30);
+                startSession(p, "adult", 5);
             }
             case "rest" -> {
+                if (!s.getString("session").isEmpty()) {
+                    s.putString("session", "");
+                    s.putInt("sessionTimer", 0);
+                    message(p, "Вы закрыли приложение, не получив награду.");
+                }
                 if (s.getInt("restCooldown") > 0) { message(p, "Пауза пока недоступна."); break; }
                 int recovery = s.getInt("sugarRecovery") > 0 ? 2 : 4;
                 s.putInt("addiction", Math.max(0, s.getInt("addiction") - recovery));
@@ -165,6 +223,9 @@ public final class DFcraft {
         event.getDispatcher().register(Commands.literal("dfcraft")
                 .then(Commands.argument("action", StringArgumentType.word())
                         .executes(c -> action(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "action")))));
+        event.getDispatcher().register(Commands.literal("octochat")
+                .then(Commands.argument("message", StringArgumentType.greedyString())
+                    .executes(c -> chat(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "message")))));
     }
 
     @SubscribeEvent public void login(PlayerEvent.PlayerLoggedInEvent event) {
@@ -242,9 +303,10 @@ public final class DFcraft {
         int ticks = s.getInt("ticks") + 1;
         s.putInt("ticks", ticks);
         if (ticks % 20 != 0) return;
-        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery"})
+        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown"})
             if (s.getInt(timer) > 0) s.putInt(timer, s.getInt(timer) - 1);
         deliverOrder(p, s);
+        advanceSession(p, s);
         int seconds = s.getInt("seconds") + 1;
         if (seconds >= 30) seconds = 0;
         s.putInt("seconds", seconds);
@@ -319,9 +381,17 @@ public final class DFcraft {
             if (!(player instanceof ServerPlayer p)) return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
             CompoundTag s = state(p);
             if (s.getInt("sugarCooldown") > 0) {
-                message(p, "Сахар пока нельзя использовать снова.");
+                message(p, "Сахарочек пока нельзя использовать снова.");
                 return InteractionResultHolder.fail(stack);
             }
+            if (s.getInt("sugarConfirmTimer") <= 0 || s.getInt("sugarConfirmKind") != kind + 1) {
+                s.putInt("sugarConfirmKind", kind + 1);
+                s.putInt("sugarConfirmTimer", 10);
+                message(p, "Сахарочек затруднит восстановление. Используйте ещё раз в течение 10 секунд для подтверждения.");
+                return InteractionResultHolder.consume(stack);
+            }
+            s.putInt("sugarConfirmTimer", 0);
+            s.putInt("sugarConfirmKind", 0);
             s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + dopamine));
             s.putInt("addiction", Math.min(100, s.getInt("addiction") + addiction));
             s.putInt("sugarCooldown", 90);
