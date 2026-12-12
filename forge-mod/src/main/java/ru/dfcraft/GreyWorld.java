@@ -181,13 +181,13 @@ public final class GreyWorld {
                 return 1;
             })));
         event.getDispatcher().register(Commands.literal("di_answer")
-            .then(Commands.argument("choice", IntegerArgumentType.integer(1, 4)).executes(c -> {
+            .then(Commands.argument("choice", StringArgumentType.word()).executes(c -> {
                 ServerPlayer p = c.getSource().getPlayerOrException();
                 CompoundTag s = DFcraft.state(p);
                 if (!inside(p) || !s.getBoolean("greyActive") || s.getInt("greyStage") != 2 || !near(p, pos(p, 29, 65, 4))) {
                     say(p, "Сначала найдите три лампы и подойдите к кафедре."); return 0;
                 }
-                if (!RussianTrial.correct(s.getInt("greyQuestion"), IntegerArgumentType.getInteger(c, "choice"))) {
+                if (!RussianTrial.correct(s.getInt("greyQuestion"), StringArgumentType.getString(c, "choice"))) {
                     say(p, "Ответ неверный. Попробуйте ещё раз у кафедры."); return 0;
                 }
                 s.putInt("greyStage", 3);
