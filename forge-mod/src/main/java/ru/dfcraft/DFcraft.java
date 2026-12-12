@@ -27,6 +27,11 @@ import net.minecraft.world.item.AxeItem;
 import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.BushBlock;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -34,6 +39,7 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.entity.EntityAttributeCreationEvent;
 import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
@@ -50,6 +56,11 @@ public final class DFcraft {
     public static final String ID = "dfcraft";
     private static final String DATA = "DFcraftState";
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
+    private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ID);
+    public static final RegistryObject<Block> FLYER = BLOCKS.register("octopus_flyer", () ->
+        new BushBlock(BlockBehaviour.Properties.of().noCollission().instabreak().sound(SoundType.GRASS)));
+    public static final RegistryObject<Item> FLYER_ITEM = ITEMS.register("octopus_flyer", () ->
+        new BlockItem(FLYER.get(), new Item.Properties()));
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ID);
     public static final RegistryObject<EntityType<DiEntity>> DI = ENTITIES.register("di", () ->
         EntityType.Builder.of(DiEntity::new, MobCategory.CREATURE).sized(0.6f, 1.8f).clientTrackingRange(10).build("di"));
@@ -73,6 +84,7 @@ public final class DFcraft {
     private record WalkSample(Level level, double x, double z) {}
 
     public DFcraft(FMLJavaModLoadingContext context) {
+        BLOCKS.register(context.getModEventBus());
         ITEMS.register(context.getModEventBus());
         ENTITIES.register(context.getModEventBus());
         context.getModEventBus().addListener(this::attributes);
@@ -297,6 +309,13 @@ public final class DFcraft {
         event.getDispatcher().register(Commands.literal("octochat")
                 .then(Commands.argument("message", StringArgumentType.greedyString())
                     .executes(c -> chat(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "message")))));
+    }
+
+    @SubscribeEvent public void readFlyer(PlayerInteractEvent.RightClickBlock event) {
+        if (!(event.getEntity() instanceof ServerPlayer p) || GreyWorld.inside(p)) return;
+        if (!event.getLevel().getBlockState(event.getPos()).is(FLYER.get())) return;
+        event.setCanceled(true);
+        message(p, "◼ ОКТОПУС: когда привычная лента перестанет радовать, мы будем рядом.");
     }
 
     @SubscribeEvent public void login(PlayerEvent.PlayerLoggedInEvent event) {
