@@ -154,7 +154,8 @@ public final class NazarArena {
                 if (event.getPos().equals(screen) && near(p,screen) && (n.screenMask()&bit)==0) {
                     n.setScreenMask(n.screenMask()|bit);
                     ((ServerLevel)p.level()).setBlockAndUpdate(screen,Blocks.GRAY_CONCRETE.defaultBlockState());
-                    say(p,"Экран отключён.");
+                    say(p,"Экран отключён (" + Integer.bitCount(n.screenMask()) + "/3).");
+                    if (n.screenMask() == 7) say(p,"Щит временно снят — атакуйте Назара!");
                     return;
                 }
             }
@@ -170,7 +171,8 @@ public final class NazarArena {
     @SubscribeEvent public void breakBlock(BlockEvent.BreakEvent e) { if(e.getPlayer() instanceof ServerPlayer p && inside(p)) e.setCanceled(true); }
     @SubscribeEvent public void placeBlock(BlockEvent.EntityPlaceEvent e) { if(e.getEntity() instanceof ServerPlayer p && inside(p)) e.setCanceled(true); }
     @SubscribeEvent public void death(LivingDeathEvent event) {
-        if (!(event.getEntity() instanceof NazarEntity n) || !(n.level() instanceof ServerLevel level) || !level.dimension().equals(DIMENSION)) return;
+        if (!(event.getEntity() instanceof NazarEntity n) || n.getPersistentData().getBoolean("nazarDecoy") ||
+            !(n.level() instanceof ServerLevel level) || !level.dimension().equals(DIMENSION)) return;
         for (ServerPlayer p : level.getServer().getPlayerList().getPlayers()) {
             CompoundTag s=DFcraft.state(p);
             if (s.getBoolean("nazarActive") && s.hasUUID("nazarBoss") && s.getUUID("nazarBoss").equals(n.getUUID())) {
