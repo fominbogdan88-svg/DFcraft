@@ -1,0 +1,47 @@
+name: Forge server startup smoke
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  startup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Start server without accepting EULA
+        working-directory: forge-mod
+        shell: bash
+        run: |
+          mkdir -p run
+          printf 'eula=false\n' > run/eula.txt
+          set +e
+          timeout 360s ./gradlew --no-daemon runServer 2>&1 | tee startup.log
+          result=${PIPESTATUS[0]}
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          lines = Path('startup.log').read_text(errors='replace').splitlines()
+          markers = ('Exception', 'ERROR', 'error:', 'What went wrong:', 'EULA', 'eula', 'BUILD SUCCESSFUL', 'BUILD FAILED')
+          matches = [i for i, line in enumerate(lines) if any(marker in line for marker in markers)]
+          for i in matches[-8:]:
+              text = ' | '.join(lines[max(0, i-1):min(len(lines), i+3)])[:4000]
+              text = text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+              print('::notice title=Server startup::' + text)
+          PYTHON
+          if [ "$result" -eq 124 ]; then
+            echo '::error::Server startup timed out.'
+            exit 1
+          fi
+          if grep -Eiq 'You need to agree to the EULA|agree to the Minecraft EULA|accept.*eula' startup.log; then
+            echo '::notice::Server reached the EULA prompt without accepting the agreement.'
+            exit 0
+          fi
+          echo '::error::Server did not reach the expected EULA prompt; inspect the startup output.'
+          exit 1
