@@ -11,5 +11,6 @@ public final class ClientEvents {
     private ClientEvents() { }
     @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(DFcraft.DI.get(), DiRenderer::new);
+        event.registerEntityRenderer(DFcraft.NAZAR.get(), NazarRenderer::new);
     }
 }

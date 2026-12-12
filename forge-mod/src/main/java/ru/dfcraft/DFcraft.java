@@ -58,12 +58,15 @@ public final class DFcraft {
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
     private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ID);
     public static final RegistryObject<Block> FLYER = BLOCKS.register("octopus_flyer", () ->
-        new BushBlock(BlockBehaviour.Properties.of().noCollission().instabreak().sound(SoundType.GRASS)));
+        new FlyerBlock(BlockBehaviour.Properties.of().noCollission().instabreak().sound(SoundType.GRASS)));
     public static final RegistryObject<Item> FLYER_ITEM = ITEMS.register("octopus_flyer", () ->
         new BlockItem(FLYER.get(), new Item.Properties()));
     private static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ID);
     public static final RegistryObject<EntityType<DiEntity>> DI = ENTITIES.register("di", () ->
         EntityType.Builder.of(DiEntity::new, MobCategory.CREATURE).sized(0.6f, 1.8f).clientTrackingRange(10).build("di"));
+    public static final RegistryObject<EntityType<NazarEntity>> NAZAR = ENTITIES.register("nazar", () ->
+        EntityType.Builder.of(NazarEntity::new, MobCategory.MONSTER).sized(0.6f, 1.8f).clientTrackingRange(10).build("nazar"));
+    public static final RegistryObject<Item> NAZAR_BADGE = ITEMS.register("nazar_badge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> PHONE = ITEMS.register("phone", () -> new Phone(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> SPARK = ITEMS.register("sugar_spark", () -> new OctopusSugar(25, 8, 0));
     public static final RegistryObject<Item> WAVE = ITEMS.register("sugar_wave", () -> new OctopusSugar(40, 15, 1));
@@ -92,10 +95,12 @@ public final class DFcraft {
         MinecraftForge.EVENT_BUS.register(new GreyWorld());
         MinecraftForge.EVENT_BUS.register(new OreHistory());
         MinecraftForge.EVENT_BUS.register(new Surge());
+        MinecraftForge.EVENT_BUS.register(new NazarArena());
     }
 
     private void attributes(EntityAttributeCreationEvent event) {
         event.put(DI.get(), Mob.createMobAttributes().build());
+        event.put(NAZAR.get(), NazarEntity.attributes().build());
     }
 
     static CompoundTag state(ServerPlayer p) {
@@ -127,7 +132,7 @@ public final class DFcraft {
                 .append(button("TikTok", "tiktok")).append(button("YouTube", "youtube"))
                 .append(button("Telegram", "telegram")).append(button("18+", "adult"))
                 .append(button("Dota", "dota")).append(button("Пауза", "rest"))
-                .append(button("Набор заряда", "surge")));
+                .append(button("Набор заряда", "surge")).append(button("Встреча", "nazar")));
     }
 
     private static void reward(ServerPlayer p, int dopamine, int addiction, int cooldown) {
@@ -225,7 +230,7 @@ public final class DFcraft {
     }
 
     private static int action(ServerPlayer p, String action) {
-        if (GreyWorld.inside(p)) { message(p, "Телефон не работает в Сером мире."); return 0; }
+        if (GreyWorld.inside(p) || NazarArena.inside(p)) { message(p, "Телефон здесь не работает."); return 0; }
         if (!hasPhone(p)) { message(p, "Нужен телефон в инвентаре."); return 0; }
         CompoundTag s = state(p);
         switch (action) {
@@ -236,6 +241,7 @@ public final class DFcraft {
             }
             case "youtube" -> startSession(p, "youtube", 5);
             case "surge" -> Surge.request(p);
+            case "nazar" -> NazarArena.offer(p);
             case "dota" -> startSession(p, "dota", 20);
             case "dota_attack" -> playDotaRound(p, s, 0);
             case "dota_defend" -> playDotaRound(p, s, 1);
