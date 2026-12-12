@@ -622,12 +622,15 @@ public final class DFcraft {
         s.putInt("seconds", seconds);
         int addiction = s.getInt("addiction");
         if (GreyWorld.inside(p)) { PhoneNetwork.sync(p); return; }
+        boolean spotifyPlaying = s.getString("session").equals("spotify") &&
+            !s.getBoolean("spotifyPaused") && s.getInt("spotifyLease") > 0 && !NazarArena.inside(p);
+        // Listening should build dopamine, not lose more to the baseline/addiction drain.
         int loss = seconds % 3 == 0 ? 1 : 0;
         // Without the phone the charge still falls; normal play can replenish it.
         if (!hasPhone(p) && seconds % 30 == 0) loss++;
         if (addiction >= 70 && seconds % 15 == 0) loss++;
         else if (addiction >= 40 && addiction < 70 && seconds == 0) loss++;
-        s.putInt("dopamine", Math.max(0, s.getInt("dopamine") - loss));
+        if (!spotifyPlaying) s.putInt("dopamine", Math.max(0, s.getInt("dopamine") - loss));
         PhoneNetwork.sync(p);
         if (ticks >= 1200) s.putInt("ticks", 0);
     }

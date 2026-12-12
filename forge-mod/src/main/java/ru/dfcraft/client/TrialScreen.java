@@ -42,7 +42,7 @@ public final class TrialScreen extends Screen {
         return Component.literal((selected[i] ? "[x] " : "[ ] ") + (i + 1) + ") " + options[i]);
     }
     @Override public void render(GuiGraphics g, int mx, int my, float partial) {
-        renderBackground(g, mx, my, partial);
+        g.fill(0, 0, width, height, 0x40000000);
         int x = width / 2 - 170, y = height / 2 - 105;
         g.fill(x, y, x + 340, y + 210, 0xee171a26);
         g.drawCenteredString(font, title, width / 2, y + 7, 0xffb8e8e6);
