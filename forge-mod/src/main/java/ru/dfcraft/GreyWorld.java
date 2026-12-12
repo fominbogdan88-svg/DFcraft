@@ -1,6 +1,7 @@
 package ru.dfcraft;
 
 import com.mojang.brigadier.arguments.StringArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.core.BlockPos;
@@ -50,11 +51,18 @@ public final class GreyWorld {
             level.setBlockAndUpdate(new BlockPos(ox + x, y, oz + z),
                 boundary ? Blocks.GRAY_CONCRETE.defaultBlockState() : Blocks.AIR.defaultBlockState());
         }
+        // Alternating openings create a traversable zig-zag maze rather than a straight corridor.
+        for (int x : new int[]{11, 15, 19, 22}) {
+            int opening = (x == 11 || x == 19) ? 6 : 2;
+            for (int z = 1; z < 8; z++) if (z != opening)
+                for (int y = 65; y < 70; y++)
+                    level.setBlockAndUpdate(pos(player, x, y, z), Blocks.GRAY_CONCRETE.defaultBlockState());
+        }
         level.setBlockAndUpdate(pos(player, 4, 65, 4), Blocks.IRON_BLOCK.defaultBlockState());
         level.setBlockAndUpdate(pos(player, 12, 65, 2), Blocks.REDSTONE_LAMP.defaultBlockState());
         level.setBlockAndUpdate(pos(player, 16, 65, 6), Blocks.REDSTONE_LAMP.defaultBlockState());
         level.setBlockAndUpdate(pos(player, 21, 65, 2), Blocks.REDSTONE_LAMP.defaultBlockState());
-        level.setBlockAndUpdate(pos(player, 29, 65, 4), Blocks.GOLD_BLOCK.defaultBlockState());
+        level.setBlockAndUpdate(pos(player, 29, 65, 4), Blocks.LECTERN.defaultBlockState());
         // Fixed lighting is supplied by a few ceiling blocks; no client-side shader is required.
         for (int x = 3; x < 32; x += 5) level.setBlockAndUpdate(pos(player, x, 70, 4), Blocks.SEA_LANTERN.defaultBlockState());
     }
@@ -95,9 +103,10 @@ public final class GreyWorld {
     private static void enter(ServerPlayer p, CompoundTag state) {
         ServerLevel grey = p.getServer().getLevel(DIMENSION);
         if (grey == null) return;
-        if (!state.getBoolean("greyBuilt")) {
+        if (state.getInt("greyBuildVersion") < 2) {
             build(grey, p);
             state.putBoolean("greyBuilt", true);
+            state.putInt("greyBuildVersion", 2);
         }
         state.putString("returnDimension", p.level().dimension().location().toString());
         state.putDouble("returnX", p.getX());
@@ -107,6 +116,7 @@ public final class GreyWorld {
         state.putFloat("returnPitch", p.getXRot());
         state.putBoolean("greyActive", true);
         state.putInt("greyStage", 0);
+        state.putInt("greyQuestion", p.getRandom().nextInt(RussianTrial.count()));
         state.putInt("greyLamps", 0);
         state.putInt("greySit", 0);
         state.putString("session", "");
@@ -140,7 +150,7 @@ public final class GreyWorld {
         return true;
     }
     private static void exit(ServerPlayer p, CompoundTag s) {
-        if (!inside(p) || !s.getBoolean("greyActive") || s.getInt("greyStage") < 2 || !near(p, pos(p, 29, 65, 4))) return;
+        if (!inside(p) || !s.getBoolean("greyActive") || s.getInt("greyStage") < 3 || !near(p, pos(p, 29, 65, 4))) return;
         if (!relocate(p, s)) return;
         s.putInt("addiction", 0);
         s.putInt("phoneGrowStage", 0);
@@ -168,6 +178,20 @@ public final class GreyWorld {
             .then(Commands.argument("confirm", StringArgumentType.word()).executes(c -> {
                 ServerPlayer p = c.getSource().getPlayerOrException();
                 if (StringArgumentType.getString(c, "confirm").equals("yes")) exit(p, DFcraft.state(p));
+                return 1;
+            })));
+        event.getDispatcher().register(Commands.literal("di_answer")
+            .then(Commands.argument("choice", IntegerArgumentType.integer(1, 4)).executes(c -> {
+                ServerPlayer p = c.getSource().getPlayerOrException();
+                CompoundTag s = DFcraft.state(p);
+                if (!inside(p) || !s.getBoolean("greyActive") || s.getInt("greyStage") != 2 || !near(p, pos(p, 29, 65, 4))) {
+                    say(p, "Сначала найдите три лампы и подойдите к кафедре."); return 0;
+                }
+                if (!RussianTrial.correct(s.getInt("greyQuestion"), IntegerArgumentType.getInteger(c, "choice"))) {
+                    say(p, "Ответ неверный. Попробуйте ещё раз у кафедры."); return 0;
+                }
+                s.putInt("greyStage", 3);
+                exit(p, s);
                 return 1;
             })));
         event.getDispatcher().register(Commands.literal("dfcraft_admin").requires(OwnerAccess::allowed)
@@ -261,14 +285,15 @@ public final class GreyWorld {
                 if (mask == 7) {
                     s.putInt("greyStage", 2);
                     door((ServerLevel)p.level(), p, 24);
-                    say(p, "В конце коридора открылся выход.");
+                    say(p, "Открыт проход к кафедре. Решите задание, чтобы вернуться.");
                 }
                 return;
             }
         }
-        if (clicked.equals(pos(p, 29, 65, 4)) && s.getInt("greyStage") == 2) {
-            p.sendSystemMessage(Component.literal("Вернуться? ").append(Component.literal("[Да]").withStyle(style ->
-                style.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/di_return yes")))));
+        if (clicked.equals(pos(p, 29, 65, 4)) && s.getInt("greyStage") == 2 && near(p, clicked)) {
+            RussianTrial.show(p, s.getInt("greyQuestion"));
+        } else if (clicked.equals(pos(p, 29, 65, 4)) && s.getInt("greyStage") >= 3 && near(p, clicked)) {
+            exit(p, s);
         }
     }
 
