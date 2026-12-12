@@ -16,7 +16,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.core.Holder;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -461,6 +463,25 @@ public final class DFcraft {
         s.putDouble("walkDistance", total);
     }
 
+    /** Short, non-destructive status effects based on each player's current dopamine. */
+    private static void dopamineEffect(ServerPlayer player, Holder<MobEffect> effect) {
+        // Never replace or remove effects from potions, beacons, food, or other mods.
+        if (!player.hasEffect(effect))
+            player.addEffect(new MobEffectInstance(effect, 45, 0, true, false, true));
+    }
+
+    private static void applyDopamineEffects(ServerPlayer player, int dopamine) {
+        if (GreyWorld.inside(player) || player.isCreative() || player.isSpectator()) return;
+        if (dopamine >= 70) dopamineEffect(player, MobEffects.MOVEMENT_SPEED);
+        if (dopamine >= 85) dopamineEffect(player, MobEffects.DIG_SPEED);
+        if (dopamine >= 95) dopamineEffect(player, MobEffects.DAMAGE_BOOST);
+        if (dopamine <= 30) dopamineEffect(player, MobEffects.WEAKNESS);
+        if (dopamine <= 15) {
+            dopamineEffect(player, MobEffects.MOVEMENT_SLOWDOWN);
+            dopamineEffect(player, MobEffects.DIG_SLOWDOWN);
+        }
+    }
+
     @SubscribeEvent public void tick(TickEvent.PlayerTickEvent.Post event) {
         if (!(event.player instanceof ServerPlayer p)) return;
         CompoundTag s = state(p);
@@ -471,6 +492,7 @@ public final class DFcraft {
         int ticks = s.getInt("ticks") + 1;
         s.putInt("ticks", ticks);
         if (ticks % 20 != 0) return;
+        applyDopamineEffects(p, s.getInt("dopamine"));
         for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown", "octopusChatCooldown"})
             if (s.getInt(timer) > 0) s.putInt(timer, s.getInt(timer) - 1);
         deliverOrder(p, s);
