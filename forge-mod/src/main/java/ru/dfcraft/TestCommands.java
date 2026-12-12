@@ -79,6 +79,13 @@ public final class TestCommands {
         root.then(Commands.literal("reset_timers")
             .executes(c -> resetTimers(c.getSource(), c.getSource().getPlayerOrException()))
             .then(Commands.argument("player", EntityArgument.player()).executes(c -> resetTimers(c.getSource(), EntityArgument.getPlayer(c, "player")))));
+        root.then(Commands.literal("escape")
+            .then(Commands.argument("player", EntityArgument.player()).executes(c -> {
+                ServerPlayer target = EntityArgument.getPlayer(c, "player");
+                int result = GreyWorld.emergencyEscape(target);
+                if (result == 0) result = NazarArena.emergencyEscape(target);
+                return result;
+            })));
         event.getDispatcher().register(root);
     }
 }

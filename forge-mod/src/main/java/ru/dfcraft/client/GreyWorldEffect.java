@@ -48,16 +48,26 @@ public final class GreyWorldEffect {
 
     @SubscribeEvent public static void render(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
+        if (OptiFineCompat.shouldDisableOwnPostProcessing()) {
+            close();
+            failed = null;
+            return;
+        }
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) { close(); failed = null; return; }
         boolean grey = mc.level.dimension().location().equals(DIMENSION);
         int dopamine = PhoneClientState.get().dopamine();
         boolean bargain = PhoneClientState.get().diBargain();
         boolean sugar = PhoneClientState.get().sugarVision() && !grey;
-        boolean low = !grey && (bargain || (dopamine >= 0 && dopamine < 75));
-        ResourceLocation desired = sugar ? COLOR : (bargain || ((grey || low) && ClientConfig.GREY_ENABLED.get() && ClientConfig.GREY_INTENSITY.get() > 0)) ? GREY :
-            !grey && ClientConfig.COLOR_ENABLED.get() && dopamine > 75 ? COLOR : null;
-        if (desired == null) { close(); failed = null; return; }
+        boolean low = !grey && dopamine >= 0 && dopamine < 9;
+        ResourceLocation desired = sugar ? null : (bargain || grey || low) && ClientConfig.GREY_ENABLED.get() && ClientConfig.GREY_INTENSITY.get() > 0
+            ? GREY
+            : !grey && ClientConfig.COLOR_ENABLED.get() && dopamine > 75 ? COLOR : null;
+        if (desired == null) {
+            close();
+            failed = null;
+            return;
+        }
         if (!desired.equals(loaded)) {
             close();
             if (desired.equals(failed)) return;

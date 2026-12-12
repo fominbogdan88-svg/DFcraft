@@ -56,12 +56,12 @@ public final class PhoneScreen extends Screen {
     }
     private Button button(String label, int x, int y, int w, Runnable action) {
         int accent = switch (label) {
-            case "TikTok", "18+", "Атака" -> 0xffff579f;
+            case "TikTok", "18+", "ОГРМАГ", "Маг", "Лучник" -> 0xffff579f;
             case "YouTube", "Dota", "Меч" -> 0xffff735f;
-            case "Telegram", "Защита", "Кирка" -> 0xff36d7f4;
+            case "Telegram", "Кирка" -> 0xff36d7f4;
             case "Плюшки", "Топор", "Лопата" -> 0xffbb78ff;
             case "Spotify", "Включить", "Выключить" -> 0xff1ed760;
-            case "OCTOPUS", "Быстрый заряд", "Магазин сахарочка", "Заказать" -> 0xff38e7bd;
+            case "OCTOPUS", "Магазин сахарочка", "Заказать" -> 0xff38e7bd;
             default -> 0xff7187fa;
         };
         return addRenderableWidget(new NeonButton(label, x, y, w, accent, action));
@@ -115,8 +115,9 @@ public final class PhoneScreen extends Screen {
                     button("Нет",x+103,y+92,87, () -> { send("no"); go("home"); });
                 }
                 case "dota" -> {
-                    button("Атака",x+10,y+92,87, () -> send("dota_attack"));
-                    button("Защита",x+103,y+92,87, () -> send("dota_defend"));
+                    button("ОГРМАГ",x+10,y+92,87, () -> send("dota_ogrmag"));
+                    button("МАГ",x+103,y+92,87, () -> send("dota_mag"));
+                    button("ЛУЧНИК",x+10,y+117,87, () -> send("dota_archer"));
                 }
                 case "perks" -> {
                     button("Кирка",x+10,y+62,87, () -> send("surge_pickaxe"));
@@ -125,8 +126,7 @@ public final class PhoneScreen extends Screen {
                     button("Меч",x+103,y+87,87, () -> send("surge_sword"));
                 }
                 case "octopus" -> {
-                    button("Заряд",x+10,y+107,87, () -> { send("octopus_charge"); go("app"); });
-                    button("Магазин",x+103,y+107,87, () -> { send("shop"); go("shop"); });
+                    button("Магазин",x+10,y+107,180, () -> { send("shop"); go("shop"); });
                     input = new EditBox(font,x+10,y+140,120,20,Component.literal("Сообщение OCTOPUS"));
                     input.setMaxLength(160); addRenderableWidget(input);
                     button("→",x+135,y+140,55, () -> {
@@ -136,9 +136,9 @@ public final class PhoneScreen extends Screen {
                     });
                 }
                 case "shop" -> {
-                    button("Искра · 1 алмаз",x+10,y+54,180, () -> { send("buy_spark"); go("order"); });
-                    button("Волна · 2 алмаза",x+10,y+79,180, () -> { send("buy_wave"); go("order"); });
-                    button("Чёрный · 4 алмаза",x+10,y+104,180, () -> { send("buy_black"); go("order"); });
+                    button("Искра · " + state.sparkPrice() + " алм.",x+10,y+54,180, () -> { send("buy_spark"); go("order"); });
+                    button("Волна · " + state.wavePrice() + " алм.",x+10,y+79,180, () -> { send("buy_wave"); go("order"); });
+                    button("Чёрный · " + state.blackPrice() + " алм.",x+10,y+104,180, () -> { send("buy_black"); go("order"); });
                 }
                 case "order" -> {
                     button("Заказать",x+10,y+92,87, () -> { send("order_yes"); go("app"); });
@@ -207,7 +207,7 @@ public final class PhoneScreen extends Screen {
                     state.session().equals("spotify") ? (SpotifyPlayer.paused() ? "Музыка на паузе." : "Музыка играет. Зависимость растёт.") : "Случайные треки.";
                 case "adult" -> "Продолжить? Контент не показывается.";
                 case "perks" -> "От 85: выберите до двух предметов.";
-                case "dota" -> state.session().equals("dota") ? "Раунд " + Math.min(3,state.dotaStep()+1) + "/3 · " + state.timer() + " с" : "Матч не запущен.";
+                case "dota" -> state.session().equals("dota") ? (state.dotaCompleted() ? "ОГРМАГ выбран · " + state.timer() + " с" : "Выберите героя · " + state.timer() + " с") : "Пик не запущен.";
                 case "app" -> state.session().isEmpty() ? "Приложение закрыто." : "Осталось: " + state.timer() + " с";
                 default -> "";
             };

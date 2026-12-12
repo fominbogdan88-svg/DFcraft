@@ -9,6 +9,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.item.ItemTossEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.player.PlayerContainerEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -18,6 +19,9 @@ import java.util.Iterator;
 
 /** Guards a growing phone and preserves one phone from death drops. */
 public final class PhoneLock {
+    private static final String HELD_PHONE_RECOVERY = "heldPhoneRecovery";
+    private static final String HELD_PHONE_SLOT = "heldPhoneSlot";
+
     private static boolean locked(ItemStack stack) { return PhoneGrowth.stage(stack) > 0; }
 
     private static final class GuardedSlot extends Slot {
@@ -51,6 +55,36 @@ public final class PhoneLock {
             if (locked(p.getInventory().getItem(i))) return i;
         return -1;
     }
+
+    @SubscribeEvent public void death(LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof ServerPlayer p)) return;
+        ItemStack held = p.getMainHandItem();
+        if (!held.is(DFcraft.PHONE.get())) return;
+        CompoundTag s = DFcraft.state(p);
+        if (s.contains(HELD_PHONE_RECOVERY)) return;
+        s.put(HELD_PHONE_RECOVERY, held.save(p.registryAccess()));
+        s.putInt(HELD_PHONE_SLOT, p.getInventory().getSelected());
+        p.getInventory().setItem(p.getInventory().getSelected(), ItemStack.EMPTY);
+    }
+
+    private static void restoreHeldPhone(ServerPlayer p, CompoundTag s) {
+        if (!s.contains(HELD_PHONE_RECOVERY) || p.isDeadOrDying()) return;
+        ItemStack phone = ItemStack.parse(p.registryAccess(), s.get(HELD_PHONE_RECOVERY)).orElse(ItemStack.EMPTY);
+        if (phone.isEmpty()) return;
+        int slot = Math.clamp(s.getInt(HELD_PHONE_SLOT), 0, 8);
+        ItemStack displaced = p.getInventory().getItem(slot);
+        if (displaced.is(DFcraft.PHONE.get())) {
+            s.remove(HELD_PHONE_RECOVERY);
+            s.remove(HELD_PHONE_SLOT);
+            return;
+        }
+        if (!displaced.isEmpty() && !p.getInventory().add(displaced.copy())) p.drop(displaced.copy(), false);
+        p.getInventory().setItem(slot, phone);
+        s.remove(HELD_PHONE_RECOVERY);
+        s.remove(HELD_PHONE_SLOT);
+        p.containerMenu.broadcastFullState();
+    }
+
     private static void restore(ServerPlayer p, CompoundTag s) {
         int current = indexOfPhone(p);
         if (!s.contains("lockedPhoneSlot")) {
@@ -94,6 +128,7 @@ public final class PhoneLock {
     @SubscribeEvent public void tick(TickEvent.PlayerTickEvent.Post event) {
         if (!(event.player instanceof ServerPlayer p)) return;
         CompoundTag s = DFcraft.state(p);
+        restoreHeldPhone(p, s);
         if (s.getInt("phoneGrowStage") <= 0) {
             s.remove("lockedPhoneSlot");
         } else {
