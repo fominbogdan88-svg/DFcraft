@@ -95,7 +95,7 @@ public final class NazarArena {
         if (!rememberAndMove(p,arena,host,n.getUUID())) { n.discard(); return 0; }
         for (ServerPlayer other : p.getServer().getPlayerList().getPlayers()) {
             if (other == p) continue;
-            other.sendSystemMessage(Component.literal(p.getGameProfile().getName()+" приглашает в бой с Назаром. Откройте телефон → Встреча с Назаром и введите ник пригласившего."));
+            other.sendSystemMessage(Component.literal(p.getGameProfile().getName()+" участвует в бою с Назаром. Присоединиться: /nazar join " + p.getGameProfile().getName()));
         }
         return 1;
     }
@@ -192,9 +192,27 @@ public final class NazarArena {
         if (event.getEntity() instanceof ServerPlayer p && DFcraft.state(p).getBoolean("nazarActive")) goBack(p,false);
     }
     @SubscribeEvent public void tick(TickEvent.PlayerTickEvent.Post event) {
-        if (!(event.player instanceof ServerPlayer p) || p.tickCount%100!=0) return;
+        if (!(event.player instanceof ServerPlayer p)) return;
         CompoundTag s=DFcraft.state(p);
-        if (!s.getBoolean("nazarActive")) return;
+        if (p.tickCount % 20 == 0 && !s.getBoolean("nazarAutoEncountered")) {
+            boolean eligible = !s.getBoolean("freedom") && !s.getBoolean("nazarActive") &&
+                !p.isCreative() && !p.isSpectator() && p.isAlive() &&
+                p.level().dimension().equals(Level.OVERWORLD) && s.getInt("addiction") >= 70;
+            if (!eligible) s.putInt("nazarAutoSeconds", 0);
+            else {
+                int elapsed = s.getInt("nazarAutoSeconds") + 1;
+                s.putInt("nazarAutoSeconds", elapsed);
+                if (elapsed == 1) say(p, "OCTOPUS: Мы давно наблюдаем за вами. Скоро состоится встреча.");
+                if (elapsed == 50) say(p, "OCTOPUS: Приготовьтесь. Назар уже ждёт вас.");
+                if (elapsed >= 60) {
+                    if (start(p) == 1) {
+                        s.putBoolean("nazarAutoEncountered", true);
+                        s.putInt("nazarAutoSeconds", 0);
+                    } else s.putInt("nazarAutoSeconds", 45);
+                }
+            }
+        }
+        if (p.tickCount % 100 != 0 || !s.getBoolean("nazarActive")) return;
         ServerLevel arena = p.getServer().getLevel(DIMENSION);
         boolean savedVictory = arena != null && s.hasUUID("nazarBoss") && NazarResults.of(arena).won(s.getUUID("nazarBoss"));
         if (s.getBoolean("nazarWon") || savedVictory) { goBack(p,true); return; }
