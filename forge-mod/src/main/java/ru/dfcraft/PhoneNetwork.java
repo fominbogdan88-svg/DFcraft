@@ -70,7 +70,7 @@ public final class PhoneNetwork {
     }
     public static void sync(ServerPlayer p) {
         var s = DFcraft.state(p);
-        CHANNEL.send(new State(s.getInt("dopamine"), s.getString("phoneStatus"), s.getString("session"),
+        CHANNEL.send(new State(s.getBoolean("freedom") ? -1 : s.getInt("dopamine"), s.getString("phoneStatus"), s.getString("session"),
             s.getInt("sessionTimer"), s.getInt("cooldown"), s.getInt("views"), s.getInt("dotaChoice"),
             s.getInt("dotaStep"), s.getBoolean("dotaCompleted"), s.getString("phoneChat"), s.getString("octopusChat"), s.getInt("addiction") >= 70, s.getBoolean("spotifyPaused")),
             PacketDistributor.PLAYER.with(p));

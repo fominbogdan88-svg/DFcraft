@@ -51,7 +51,9 @@ public final class GreyWorldEffect {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) { close(); failed = null; return; }
         boolean grey = mc.level.dimension().location().equals(DIMENSION);
-        ResourceLocation desired = grey && ClientConfig.GREY_ENABLED.get() && ClientConfig.GREY_INTENSITY.get() > 0 ? GREY :
+        int dopamine = PhoneClientState.get().dopamine();
+        boolean low = !grey && dopamine >= 0 && dopamine <= 15 && mc.level.dimension().equals(net.minecraft.world.level.Level.OVERWORLD);
+        ResourceLocation desired = (grey || low) && ClientConfig.GREY_ENABLED.get() && ClientConfig.GREY_INTENSITY.get() > 0 ? GREY :
             !grey && ClientConfig.COLOR_ENABLED.get() && PhoneClientState.get().dopamine() >= 85 ? COLOR : null;
         if (desired == null) { close(); failed = null; return; }
         if (!desired.equals(loaded)) {
@@ -70,7 +72,7 @@ public final class GreyWorldEffect {
         int w = mc.getMainRenderTarget().width, h = mc.getMainRenderTarget().height;
         try {
             if (w != width || h != height) { chain.resize(w, h); width = w; height = h; }
-            float target = grey ? ClientConfig.GREY_INTENSITY.get().floatValue() : 1f;
+            float target = (grey || low) ? ClientConfig.GREY_INTENSITY.get().floatValue() : 1f;
             amount = Math.min(target, amount + 0.025f);
             chain.setUniform("Intensity", amount);
             chain.process(event.getPartialTick());

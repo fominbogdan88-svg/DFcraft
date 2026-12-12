@@ -69,6 +69,30 @@ public final class GreyWorld {
         s.putInt("greyStage", 0);
         s.putInt("greyBuildVersion", 3);
         s.putInt("greyDiTimer", 0);
+        village(level, player, s);
+    }
+    /** Three small abandoned grey houses and a bare tree, clear of all three lecterns. */
+    private static void village(ServerLevel level, ServerPlayer p, CompoundTag s) {
+        int[][] houses = {{4, -10}, {15, 11}, {25, -10}};
+        for (int[] house : houses) {
+            int ox = house[0], oz = house[1];
+            for (int x = 0; x < 5; x++) for (int z = 0; z < 5; z++) {
+                level.setBlockAndUpdate(pos(p, ox + x, 64, oz + z), Blocks.GRAY_CONCRETE.defaultBlockState());
+                for (int y = 65; y <= 68; y++) {
+                    boolean boundary = x == 0 || x == 4 || z == 0 || z == 4;
+                    boolean doorway = z == (oz < 0 ? 4 : 0) && x == 2 && y <= 66;
+                    boolean window = y == 67 && ((x == 0 || x == 4) && z == 2);
+                    var block = !boundary || doorway ? Blocks.AIR : window ? Blocks.LIGHT_GRAY_STAINED_GLASS : Blocks.GRAY_CONCRETE;
+                    level.setBlockAndUpdate(pos(p, ox + x, y, oz + z), block.defaultBlockState());
+                }
+                level.setBlockAndUpdate(pos(p, ox + x, 69, oz + z), Blocks.DEEPSLATE_TILES.defaultBlockState());
+            }
+        }
+        // A single leafless tree, built from blocks so it is deterministic and needs no sapling ticks.
+        for (int y = 65; y <= 71; y++) level.setBlockAndUpdate(pos(p, 15, y, -3), Blocks.DEEPSLATE_TILES.defaultBlockState());
+        for (int dx = -2; dx <= 2; dx++) level.setBlockAndUpdate(pos(p, 15 + dx, 70, -3), Blocks.DEEPSLATE_TILES.defaultBlockState());
+        for (int dz = -2; dz <= 2; dz++) level.setBlockAndUpdate(pos(p, 15, 71, -3 + dz), Blocks.DEEPSLATE_TILES.defaultBlockState());
+        s.putInt("greyVillageVersion", 1);
     }
     private static void title(ServerPlayer player) {
         player.connection.send(new ClientboundSetTitlesAnimationPacket(10, 80, 20));
@@ -154,7 +178,8 @@ public final class GreyWorld {
         s.putInt("sugarRecovery", 0);
         s.putInt("diProtection", 300);
         s.putBoolean("greyActive", false);
-        say(p, "Вы вернулись.");
+        DFcraft.grantFreedom(p);
+        say(p, "Вы вернулись. Ди больше не удерживает вас.");
     }
 
     static int emergencyEscape(ServerPlayer p) {
@@ -230,6 +255,7 @@ public final class GreyWorld {
             if (p.tickCount % 20 != 0) return;
             int protection = s.getInt("diProtection");
             if (protection > 0) s.putInt("diProtection", protection - 1);
+            if (s.getBoolean("freedom")) { s.putInt("diGlimpse", 0); s.putInt("diCountdown", 0); return; }
             int dopamine = s.getInt("dopamine");
             if (dopamine <= 15) {
                 int glimpse = s.getInt("diGlimpse");
@@ -255,6 +281,7 @@ public final class GreyWorld {
             return;
         }
         if (!s.getBoolean("greyActive")) return;
+        if (s.getInt("greyVillageVersion") < 1) village((ServerLevel)p.level(), p, s);
         DFcraft.applyGreySlowness(p);
         if (p.getY() < 60) {
             BlockPos start = pos(p, 3, 65, 4);

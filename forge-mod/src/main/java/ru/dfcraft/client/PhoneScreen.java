@@ -177,7 +177,7 @@ public final class PhoneScreen extends Screen {
         g.fill(x+72,y+3,x+128,y+7,0xff090d1a);
         var state = PhoneClientState.get();
         g.drawString(font,"DF",x+9,y+10,0xff69edec,false);
-        g.drawString(font,state.dopamine()+"%",x+164,y+10,0xff8fffd3,false);
+        if (state.dopamine() >= 0) g.drawString(font,state.dopamine()+"%",x+164,y+10,0xff8fffd3,false);
         g.drawCenteredString(font, Component.literal(page.equals("home") ? "DF PHONE" : pageTitle()).withStyle(ChatFormatting.BOLD),x+100,y+10,0xffa9fff2);
         g.fill(x+10,y+24,x+190,y+25,0xff6954a8);
         if (page.equals("home")) {
