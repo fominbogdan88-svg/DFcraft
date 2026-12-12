@@ -128,6 +128,8 @@ public final class GreyWorld {
             return;
         }
         s.putInt("addiction", 0);
+        s.putInt("phoneGrowStage", 0);
+        s.putInt("phoneGrowTimer", 0);
         s.putInt("dopamine", 60);
         s.putInt("sugarRecovery", 0);
         s.putInt("diProtection", 300);

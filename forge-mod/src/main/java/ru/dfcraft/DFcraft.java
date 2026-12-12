@@ -72,6 +72,9 @@ public final class DFcraft {
         EntityType.Builder.of(NazarEntity::new, MobCategory.MONSTER).sized(0.6f, 1.8f).clientTrackingRange(10).build("nazar"));
     public static final RegistryObject<Item> NAZAR_BADGE = ITEMS.register("nazar_badge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> PHONE = ITEMS.register("phone", () -> new Phone(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> PHONE_GROWN_1 = ITEMS.register("phone_grown_1", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> PHONE_GROWN_2 = ITEMS.register("phone_grown_2", () -> new Item(new Item.Properties()));
+    public static final RegistryObject<Item> PHONE_GROWN_3 = ITEMS.register("phone_grown_3", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> SPARK = ITEMS.register("sugar_spark", () -> new OctopusSugar(25, 8, 0));
     public static final RegistryObject<Item> WAVE = ITEMS.register("sugar_wave", () -> new OctopusSugar(40, 15, 1));
     public static final RegistryObject<Item> BLACK = ITEMS.register("sugar_black", () -> new OctopusSugar(60, 25, 2));
@@ -108,6 +111,7 @@ public final class DFcraft {
         MinecraftForge.EVENT_BUS.register(new GreyWorld());
         MinecraftForge.EVENT_BUS.register(new OreHistory());
         MinecraftForge.EVENT_BUS.register(new Surge());
+        MinecraftForge.EVENT_BUS.register(new PhoneGrowth());
         MinecraftForge.EVENT_BUS.register(new NazarArena());
     }
 
