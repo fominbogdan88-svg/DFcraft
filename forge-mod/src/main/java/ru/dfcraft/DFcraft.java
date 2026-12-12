@@ -21,6 +21,12 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.Tiers;
+import net.minecraft.world.item.PickaxeItem;
+import net.minecraft.world.item.AxeItem;
+import net.minecraft.world.item.ShovelItem;
+import net.minecraft.world.item.HoeItem;
+import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.level.Level;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
@@ -51,6 +57,16 @@ public final class DFcraft {
     public static final RegistryObject<Item> SPARK = ITEMS.register("sugar_spark", () -> new OctopusSugar(25, 8, 0));
     public static final RegistryObject<Item> WAVE = ITEMS.register("sugar_wave", () -> new OctopusSugar(40, 15, 1));
     public static final RegistryObject<Item> BLACK = ITEMS.register("sugar_black", () -> new OctopusSugar(60, 25, 2));
+    public static final RegistryObject<Item> SURGE_PICKAXE = ITEMS.register("surge_pickaxe", () ->
+        new PickaxeItem(Tiers.DIAMOND, new Item.Properties().attributes(PickaxeItem.createAttributes(Tiers.DIAMOND, 1, -2.8f))));
+    public static final RegistryObject<Item> SURGE_AXE = ITEMS.register("surge_axe", () ->
+        new AxeItem(Tiers.DIAMOND, new Item.Properties().attributes(AxeItem.createAttributes(Tiers.DIAMOND, 5f, -3f))));
+    public static final RegistryObject<Item> SURGE_SHOVEL = ITEMS.register("surge_shovel", () ->
+        new ShovelItem(Tiers.DIAMOND, new Item.Properties().attributes(ShovelItem.createAttributes(Tiers.DIAMOND, 1.5f, -3f))));
+    public static final RegistryObject<Item> SURGE_HOE = ITEMS.register("surge_hoe", () ->
+        new HoeItem(Tiers.DIAMOND, new Item.Properties().attributes(HoeItem.createAttributes(Tiers.DIAMOND, -3, 0f))));
+    public static final RegistryObject<Item> SURGE_SWORD = ITEMS.register("surge_sword", () ->
+        new SwordItem(Tiers.DIAMOND, new Item.Properties().attributes(SwordItem.createAttributes(Tiers.DIAMOND, 3, -2.4f))));
     private final Map<UUID, ServerBossEvent> bars = new HashMap<>();
     private final Map<UUID, WalkSample> walking = new HashMap<>();
 
@@ -63,6 +79,7 @@ public final class DFcraft {
         MinecraftForge.EVENT_BUS.register(this);
         MinecraftForge.EVENT_BUS.register(new GreyWorld());
         MinecraftForge.EVENT_BUS.register(new OreHistory());
+        MinecraftForge.EVENT_BUS.register(new Surge());
     }
 
     private void attributes(EntityAttributeCreationEvent event) {
@@ -97,7 +114,8 @@ public final class DFcraft {
         p.sendSystemMessage(Component.literal("Телефон: ")
                 .append(button("TikTok", "tiktok")).append(button("YouTube", "youtube"))
                 .append(button("Telegram", "telegram")).append(button("18+", "adult"))
-                .append(button("Dota", "dota")).append(button("Пауза", "rest")));
+                .append(button("Dota", "dota")).append(button("Пауза", "rest"))
+                .append(button("Набор заряда", "surge")));
     }
 
     private static void reward(ServerPlayer p, int dopamine, int addiction, int cooldown) {
@@ -205,6 +223,7 @@ public final class DFcraft {
                 startSession(p, "tiktok", 3);
             }
             case "youtube" -> startSession(p, "youtube", 5);
+            case "surge" -> Surge.request(p);
             case "dota" -> startSession(p, "dota", 20);
             case "dota_attack" -> playDotaRound(p, s, 0);
             case "dota_defend" -> playDotaRound(p, s, 1);
