@@ -78,7 +78,7 @@ public final class DFcraft {
     public static final RegistryObject<EntityType<DiEntity>> DI = ENTITIES.register("di", () ->
         EntityType.Builder.of(DiEntity::new, MobCategory.CREATURE).sized(0.6f, 1.8f).clientTrackingRange(10).build("di"));
     public static final RegistryObject<EntityType<NazarEntity>> NAZAR = ENTITIES.register("nazar", () ->
-        EntityType.Builder.of(NazarEntity::new, MobCategory.MONSTER).sized(0.6f, 1.8f).clientTrackingRange(10).build("nazar"));
+        EntityType.Builder.of(NazarEntity::new, MobCategory.MONSTER).sized(1.2f, 3.6f).clientTrackingRange(10).build("nazar"));
     public static final RegistryObject<Item> NAZAR_BADGE = ITEMS.register("nazar_badge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> PHONE = ITEMS.register("phone", () -> new Phone(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> PHONE_GROWN_1 = ITEMS.register("phone_grown_1", () -> new Item(new Item.Properties()));

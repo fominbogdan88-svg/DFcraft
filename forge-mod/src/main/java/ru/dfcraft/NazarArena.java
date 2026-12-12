@@ -90,7 +90,8 @@ public final class NazarArena {
         build(arena,host);
         NazarEntity n = DFcraft.NAZAR.get().create(arena);
         if (n == null) return 0;
-        n.moveTo(middle.getX()+.5,65,middle.getZ()+.5,0,0);
+        BlockPos bossSpawn = pos(host, 13, 65, 6);
+        n.moveTo(bossSpawn.getX()+.5, 65, bossSpawn.getZ()+.5, 0, 0);
         arena.addFreshEntity(n);
         if (!rememberAndMove(p,arena,host,n.getUUID())) { n.discard(); return 0; }
         for (ServerPlayer other : p.getServer().getPlayerList().getPlayers()) {
