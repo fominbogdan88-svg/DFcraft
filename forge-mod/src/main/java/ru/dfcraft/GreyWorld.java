@@ -107,8 +107,9 @@ public final class GreyWorld {
         grey.setBlockAndUpdate(pos(p, 24, 66, 4), Blocks.GRAY_CONCRETE.defaultBlockState());
         for (int[] lamp : new int[][]{{12,2},{16,6},{21,2}})
             grey.setBlockAndUpdate(pos(p, lamp[0], 65, lamp[1]), Blocks.REDSTONE_LAMP.defaultBlockState());
-        p.teleportTo(grey, pos(p, 3, 65, 4).getX() + .5, 65, pos(p, 3, 65, 4).getZ() + .5,
+        boolean moved = p.teleportTo(grey, pos(p, 3, 65, 4).getX() + .5, 65, pos(p, 3, 65, 4).getZ() + .5,
             Set.of(), p.getYRot(), p.getXRot());
+        if (!moved) state.putBoolean("greyActive", false);
     }
     private static void exit(ServerPlayer p, CompoundTag s) {
         if (!inside(p) || !s.getBoolean("greyActive") || s.getInt("greyStage") < 2 || !near(p, pos(p, 29, 65, 4))) return;
@@ -122,7 +123,10 @@ public final class GreyWorld {
             BlockPos spawn = target.getSharedSpawnPos();
             x = spawn.getX() + .5; y = spawn.getY() + 1; z = spawn.getZ() + .5;
         }
-        p.teleportTo(target, x, y, z, Set.of(), s.getFloat("returnYaw"), s.getFloat("returnPitch"));
+        if (!p.teleportTo(target, x, y, z, Set.of(), s.getFloat("returnYaw"), s.getFloat("returnPitch"))) {
+            say(p, "Не удалось вернуться. Попробуйте ещё раз.");
+            return;
+        }
         s.putInt("addiction", 0);
         s.putInt("dopamine", 60);
         s.putInt("sugarRecovery", 0);
