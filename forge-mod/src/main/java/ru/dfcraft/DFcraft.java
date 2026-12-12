@@ -84,6 +84,14 @@ public final class DFcraft {
         new HoeItem(Tiers.DIAMOND, new Item.Properties().attributes(HoeItem.createAttributes(Tiers.DIAMOND, -3, 0f))));
     public static final RegistryObject<Item> SURGE_SWORD = ITEMS.register("surge_sword", () ->
         new SwordItem(Tiers.DIAMOND, new Item.Properties().attributes(SwordItem.createAttributes(Tiers.DIAMOND, 3, -2.4f))));
+    public static final RegistryObject<Item> SURGE_NETHERITE_PICKAXE = ITEMS.register("surge_netherite_pickaxe", () ->
+        new PickaxeItem(Tiers.NETHERITE, new Item.Properties().attributes(PickaxeItem.createAttributes(Tiers.NETHERITE, 1, -2.8f))));
+    public static final RegistryObject<Item> SURGE_NETHERITE_AXE = ITEMS.register("surge_netherite_axe", () ->
+        new AxeItem(Tiers.NETHERITE, new Item.Properties().attributes(AxeItem.createAttributes(Tiers.NETHERITE, 5f, -3f))));
+    public static final RegistryObject<Item> SURGE_NETHERITE_SHOVEL = ITEMS.register("surge_netherite_shovel", () ->
+        new ShovelItem(Tiers.NETHERITE, new Item.Properties().attributes(ShovelItem.createAttributes(Tiers.NETHERITE, 1.5f, -3f))));
+    public static final RegistryObject<Item> SURGE_NETHERITE_SWORD = ITEMS.register("surge_netherite_sword", () ->
+        new SwordItem(Tiers.NETHERITE, new Item.Properties().attributes(SwordItem.createAttributes(Tiers.NETHERITE, 3, -2.4f))));
     private final Map<UUID, ServerBossEvent> bars = new HashMap<>();
     private final Map<UUID, WalkSample> walking = new HashMap<>();
 
@@ -243,7 +251,11 @@ public final class DFcraft {
                 startSession(p, "tiktok", 3);
             }
             case "youtube" -> startSession(p, "youtube", 5);
-            case "surge" -> Surge.request(p);
+            case "surge" -> Surge.menu(p);
+            case "surge_pickaxe" -> Surge.request(p, 0);
+            case "surge_axe" -> Surge.request(p, 1);
+            case "surge_shovel" -> Surge.request(p, 2);
+            case "surge_sword" -> Surge.request(p, 3);
             case "nazar" -> NazarArena.offer(p);
             case "dota" -> startSession(p, "dota", 20);
             case "dota_attack" -> playDotaRound(p, s, 0);

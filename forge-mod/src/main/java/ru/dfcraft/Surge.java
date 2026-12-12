@@ -5,6 +5,8 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.ChatFormatting;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -29,7 +31,9 @@ import java.util.UUID;
 public final class Surge {
     private static List<Item> tools() {
         return List.of(DFcraft.SURGE_PICKAXE.get(), DFcraft.SURGE_AXE.get(), DFcraft.SURGE_SHOVEL.get(),
-            DFcraft.SURGE_HOE.get(), DFcraft.SURGE_SWORD.get());
+            DFcraft.SURGE_HOE.get(), DFcraft.SURGE_SWORD.get(),
+            DFcraft.SURGE_NETHERITE_PICKAXE.get(), DFcraft.SURGE_NETHERITE_AXE.get(),
+            DFcraft.SURGE_NETHERITE_SHOVEL.get(), DFcraft.SURGE_NETHERITE_SWORD.get());
     }
     private static boolean isTool(ItemStack stack) { return !stack.isEmpty() && tools().contains(stack.getItem()); }
     private static boolean usable(ServerPlayer p, ItemStack stack) {
@@ -44,44 +48,69 @@ public final class Surge {
             state.getInt("surgeRemaining") > 0 && state.getInt("dopamine") >= 70 && !GreyWorld.inside(p);
     }
 
-    static void request(ServerPlayer p) {
+    private static Component choice(String label, String action) {
+        return Component.literal("[" + label + "] ").withStyle(style -> style.withColor(ChatFormatting.AQUA)
+            .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/dfcraft surge_" + action)));
+    }
+    static void menu(ServerPlayer p) {
+        p.sendSystemMessage(Component.literal("Выберите до двух временных предметов: ")
+            .append(choice("Кирка", "pickaxe")).append(choice("Топор", "axe"))
+            .append(choice("Лопата", "shovel")).append(choice("Меч", "sword")));
+        say(p, "От 85 — алмазные, от 95 — незеритовые. Меч доступен от 90. Действуют 2 минуты или до снижения заряда ниже 70.");
+    }
+    static void request(ServerPlayer p, int choice) {
         CompoundTag s = DFcraft.state(p);
         if (GreyWorld.inside(p)) { say(p, "В Сером мире инструменты недоступны."); return; }
-        if (s.getInt("dopamine") < 85) { say(p, "Для набора нужен заряд не ниже 85."); return; }
-        if (s.getInt("surgeRemaining") > 0) { say(p, "Набор уже активен."); return; }
-        if (s.getInt("surgeCooldown") > 0) { say(p, "Новый набор пока недоступен."); return; }
-        s.putUUID("surgeToken", UUID.randomUUID());
-        s.putInt("surgeRemaining", 120);
-        s.putInt("surgeCooldown", 240);
-        s.putInt("surgeIssued", 0);
-        say(p, "Временный набор активен на 2 минуты, пока дофамин не ниже 70. Предметы исчезнут после окончания.");
-        issue(p, s);
+        int dopamine = s.getInt("dopamine");
+        if (dopamine < 85) { say(p, "Для получения нужен заряд не ниже 85."); return; }
+        if (choice == 3 && dopamine < 90) { say(p, "Для меча нужен заряд не ниже 90."); return; }
+        if (choice < 0 || choice > 3) return;
+        boolean starting = s.getInt("surgeRemaining") <= 0;
+        if (starting && s.getInt("surgeCooldown") > 0) { say(p, "Новый набор пока недоступен."); return; }
+        int mask = starting ? 0 : s.getInt("surgeIssued");
+        int bit = 1 << choice;
+        if ((mask & bit) != 0) { say(p, "Этот предмет уже выдан в текущем наборе."); return; }
+        if (Integer.bitCount(mask) >= 2) { say(p, "В этом наборе уже выбрано два предмета."); return; }
+        if (p.getInventory().getFreeSlot() < 0) { say(p, "Освободите слот: ваши вещи не будут заменены."); return; }
+        boolean netherite = starting ? dopamine >= 95 : s.getInt("surgeTier") == 2;
+        if (starting) {
+            s.putUUID("surgeToken", UUID.randomUUID());
+            s.putInt("surgeRemaining", 120);
+            s.putInt("surgeIssued", 0);
+            s.putInt("surgeTier", netherite ? 2 : 1);
+        }
+        ItemStack stack = new ItemStack(selectedTool(choice, netherite));
+        CompoundTag tag = new CompoundTag();
+        tag.putUUID("surgeOwner", p.getUUID());
+        tag.putUUID("surgeToken", s.getUUID("surgeToken"));
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        var enchantments = p.level().registryAccess().registryOrThrow(Registries.ENCHANTMENT);
+        stack.enchant(enchantments.getHolderOrThrow(Enchantments.UNBREAKING), 2);
+        stack.enchant(enchantments.getHolderOrThrow(choice == 3 ? Enchantments.SHARPNESS : Enchantments.EFFICIENCY), netherite ? 3 : 2);
+        if (!p.getInventory().add(stack)) {
+            if (starting) { s.putInt("surgeRemaining", 0); s.remove("surgeToken"); }
+            say(p, "Не удалось выдать предмет. Освободите место и попробуйте снова.");
+            return;
+        }
+        if (starting) s.putInt("surgeCooldown", 240);
+        s.putInt("surgeIssued", mask | bit);
+        say(p, "Предмет выдан. Он временный и исчезнет после окончания набора.");
+    }
+    private static Item selectedTool(int choice, boolean netherite) {
+        if (netherite) return switch (choice) {
+            case 0 -> DFcraft.SURGE_NETHERITE_PICKAXE.get();
+            case 1 -> DFcraft.SURGE_NETHERITE_AXE.get();
+            case 2 -> DFcraft.SURGE_NETHERITE_SHOVEL.get();
+            default -> DFcraft.SURGE_NETHERITE_SWORD.get();
+        };
+        return switch (choice) {
+            case 0 -> DFcraft.SURGE_PICKAXE.get();
+            case 1 -> DFcraft.SURGE_AXE.get();
+            case 2 -> DFcraft.SURGE_SHOVEL.get();
+            default -> DFcraft.SURGE_SWORD.get();
+        };
     }
     private static void say(ServerPlayer p, String text) { p.sendSystemMessage(Component.literal(text)); }
-    private static void issue(ServerPlayer p, CompoundTag s) {
-        if (!s.hasUUID("surgeToken") || s.getInt("surgeRemaining") <= 0 || s.getInt("dopamine") < 70 || GreyWorld.inside(p)) return;
-        List<Item> kinds = tools();
-        int issued = s.getInt("surgeIssued");
-        for (int i = 0; i < kinds.size(); i++) {
-            int bit = 1 << i;
-            if ((issued & bit) != 0) continue;
-            ItemStack stack = new ItemStack(kinds.get(i));
-            CompoundTag tag = new CompoundTag();
-            tag.putUUID("surgeOwner", p.getUUID());
-            tag.putUUID("surgeToken", s.getUUID("surgeToken"));
-            stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
-            var enchantments = p.level().registryAccess().registryOrThrow(Registries.ENCHANTMENT);
-            stack.enchant(enchantments.getHolderOrThrow(Enchantments.UNBREAKING), 2);
-            if (kinds.get(i) == DFcraft.SURGE_SWORD.get())
-                stack.enchant(enchantments.getHolderOrThrow(Enchantments.SHARPNESS), 2);
-            else
-                stack.enchant(enchantments.getHolderOrThrow(Enchantments.EFFICIENCY), 2);
-            if (p.getInventory().add(stack)) {
-                issued |= bit;
-                s.putInt("surgeIssued", issued);
-            }
-        }
-    }
     private static void cleanInvalid(ServerPlayer p) {
         boolean changed = false;
         for (int slot = 0; slot < p.getInventory().getContainerSize(); slot++) {
@@ -115,7 +144,6 @@ public final class Surge {
         if (p.tickCount % 20 != 0) return;
         if (s.getInt("surgeCooldown") > 0) s.putInt("surgeCooldown", s.getInt("surgeCooldown") - 1);
         if (s.getInt("surgeRemaining") > 0) {
-            issue(p, s);
             benefit(p);
             s.putInt("surgeRemaining", s.getInt("surgeRemaining") - 1);
         }
