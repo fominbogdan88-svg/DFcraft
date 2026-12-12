@@ -50,5 +50,8 @@ public final class TrialScreen extends Screen {
         if (!feedback.isEmpty()) g.drawCenteredString(font, feedback, width / 2, y + 174, 0xffff7777);
         super.render(g, mx, my, partial);
     }
+    // Screen.render may invoke this again just before it draws widgets.
+    // Never let the default screen blur post-process the already drawn UI.
+    @Override public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partial) { }
     @Override public boolean isPauseScreen() { return false; }
 }

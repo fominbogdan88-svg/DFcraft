@@ -366,12 +366,14 @@ public final class DFcraft {
             case "lipstick_resume" -> {
                 if (s.getString("session").equals("spotify") && !s.getBoolean("spotifyPaused")) {
                     s.putInt("lipstickLease", 15); s.putInt("spotifyLease", 20);
+                    p.sendSystemMessage(Component.literal("LIPSTICK: праздничные эффекты возобновлены."));
                 }
             }
             case "lipstick_start" -> {
                 if (!s.getString("session").equals("spotify") || s.getBoolean("spotifyPaused")) break;
                 s.putInt("lipstickLease", 15); s.putInt("spotifyLease", 20);
                 lipstickFireworks(p);
+                p.sendSystemMessage(Component.literal("LIPSTICK: включены праздничные эффекты."));
                 if (s.getInt("lipstickCooldown") <= 0) {
                     s.putInt("lipstickCooldown", 180);
                     s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 5));
@@ -568,22 +570,48 @@ public final class DFcraft {
         p.playNotifySound(SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 0.35f, 1.1f);
     }
 
-    /** Short, non-destructive status effects based on each player's current dopamine. */
-    private static void dopamineEffect(ServerPlayer player, Holder<MobEffect> effect) {
-        // Never replace or remove effects from potions, beacons, food, or other mods.
-        if (!player.hasEffect(effect))
-            player.addEffect(new MobEffectInstance(effect, 45, 0, true, false, true));
+    // Track the actual instances we added, so existing beacon, potion and mod effects
+    // are not overwritten or removed. Weak keys do not retain disconnected players.
+    private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> dopamineEffects = new java.util.WeakHashMap<>();
+    private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> lipstickEffects = new java.util.WeakHashMap<>();
+
+    private static void maintainEffect(Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> owned,
+            ServerPlayer p, Holder<MobEffect> effect, int duration, int amplifier) {
+        Map<Holder<MobEffect>, MobEffectInstance> effects = owned.computeIfAbsent(p, ignored -> new HashMap<>());
+        MobEffectInstance current = p.getEffect(effect);
+        MobEffectInstance ours = effects.get(effect);
+        if (current == null) {
+            MobEffectInstance fresh = new MobEffectInstance(effect, duration, amplifier, true, false, true);
+            if (p.addEffect(fresh)) effects.put(effect, p.getEffect(effect));
+        } else if (current == ours && current.getAmplifier() == amplifier &&
+                   current.getDuration() <= duration && current.isAmbient() && !current.isVisible()) {
+            // Refresh before expiry, avoiding the gap caused by waiting for disappearance.
+            if (current.getDuration() <= duration / 2)
+                p.addEffect(new MobEffectInstance(effect, duration, amplifier, true, false, true));
+        } else {
+            effects.remove(effect);
+        }
     }
 
     private static void applyDopamineEffects(ServerPlayer player, int dopamine) {
-        if (GreyWorld.inside(player) || player.isCreative() || player.isSpectator()) return;
-        if (dopamine >= 70) dopamineEffect(player, MobEffects.MOVEMENT_SPEED);
-        if (dopamine >= 85) dopamineEffect(player, MobEffects.DIG_SPEED);
-        if (dopamine >= 95) dopamineEffect(player, MobEffects.DAMAGE_BOOST);
-        if (dopamine <= 30) dopamineEffect(player, MobEffects.WEAKNESS);
-        if (dopamine <= 15) {
-            dopamineEffect(player, MobEffects.MOVEMENT_SLOWDOWN);
-            dopamineEffect(player, MobEffects.DIG_SLOWDOWN);
+        CompoundTag s = state(player);
+        boolean enabled = !GreyWorld.inside(player) && !player.isCreative() && !player.isSpectator();
+        int mask = !enabled ? 0 : (dopamine >= 70 ? 1 : 0) | (dopamine >= 85 ? 2 : 0) |
+            (dopamine >= 95 ? 4 : 0) | (dopamine <= 30 ? 8 : 0) | (dopamine <= 15 ? 16 : 0);
+        int newlyActive = mask & ~s.getInt("dopamineEffectNoticeMask");
+        if ((newlyActive & 1) != 0) player.sendSystemMessage(Component.literal("Дофамин: включена скорость."));
+        if ((newlyActive & 2) != 0) player.sendSystemMessage(Component.literal("Дофамин: включена поспешность."));
+        if ((newlyActive & 4) != 0) player.sendSystemMessage(Component.literal("Дофамин: включена сила."));
+        if ((newlyActive & 8) != 0) player.sendSystemMessage(Component.literal("Низкий дофамин: включена слабость."));
+        if ((newlyActive & 16) != 0) player.sendSystemMessage(Component.literal("Низкий дофамин: включены замедление и утомление."));
+        s.putInt("dopamineEffectNoticeMask", mask);
+        if ((mask & 1) != 0) maintainEffect(dopamineEffects, player, MobEffects.MOVEMENT_SPEED, 45, 0);
+        if ((mask & 2) != 0) maintainEffect(dopamineEffects, player, MobEffects.DIG_SPEED, 45, 0);
+        if ((mask & 4) != 0) maintainEffect(dopamineEffects, player, MobEffects.DAMAGE_BOOST, 45, 0);
+        if ((mask & 8) != 0) maintainEffect(dopamineEffects, player, MobEffects.WEAKNESS, 45, 0);
+        if ((mask & 16) != 0) {
+            maintainEffect(dopamineEffects, player, MobEffects.MOVEMENT_SLOWDOWN, 45, 0);
+            maintainEffect(dopamineEffects, player, MobEffects.DIG_SLOWDOWN, 45, 0);
         }
     }
 
@@ -597,10 +625,10 @@ public final class DFcraft {
         int ticks = s.getInt("ticks") + 1;
         s.putInt("ticks", ticks);
         if (s.getString("session").equals("spotify") && !s.getBoolean("spotifyPaused") && s.getInt("lipstickLease") > 0 && !GreyWorld.inside(p) && !NazarArena.inside(p)) {
-            // Three-tick effects expire quickly on pause; never remove another source's effect.
-            if (!p.hasEffect(MobEffects.MOVEMENT_SPEED)) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 3, 1, true, false, true));
-            if (!p.hasEffect(MobEffects.DAMAGE_BOOST)) p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 3, 0, true, false, true));
-            if (!p.hasEffect(MobEffects.DAMAGE_RESISTANCE)) p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 3, 0, true, false, true));
+            // Refresh continuously while playing; the short remaining duration expires on pause.
+            maintainEffect(lipstickEffects, p, MobEffects.MOVEMENT_SPEED, 6, 1);
+            maintainEffect(lipstickEffects, p, MobEffects.DAMAGE_BOOST, 6, 0);
+            maintainEffect(lipstickEffects, p, MobEffects.DAMAGE_RESISTANCE, 6, 0);
             if (p.tickCount % 30 == 0 && p.onGround() && !p.isShiftKeyDown() && !p.isPassenger() && !p.isInWater() && !p.isInLava() && !p.getAbilities().flying && p.level().isEmptyBlock(p.blockPosition().above(2))) {
                 var motion = p.getDeltaMovement();
                 p.setDeltaMovement(motion.x, 0.42, motion.z);

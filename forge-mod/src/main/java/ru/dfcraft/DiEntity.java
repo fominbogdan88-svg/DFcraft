@@ -25,7 +25,7 @@ public final class DiEntity extends PathfinderMob {
     void configure(ServerPlayer player, int stage) {
         watchedPlayer = player.getUUID();
         approaching = stage >= 2;
-        lifetime = stage == 0 ? 40 : stage == 1 ? 60 : 80;
+        lifetime = stage == 0 ? 100 : stage == 1 ? 80 : 60;
         setNoAi(!approaching);
     }
 

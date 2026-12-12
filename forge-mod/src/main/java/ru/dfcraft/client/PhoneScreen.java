@@ -228,5 +228,8 @@ public final class PhoneScreen extends Screen {
         case "admin" -> "Управление"; case "nazar" -> "Назар"; case "perks" -> "Плюшки"; case "octopus", "shop", "order" -> "OCTOPUS"; default -> "Приложение";
     }; }
     @Override public void onClose() { send("cancel"); super.onClose(); }
+    // Screen.render may invoke this again just before it draws widgets.
+    // Never let the default screen blur post-process the already drawn UI.
+    @Override public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partial) { }
     @Override public boolean isPauseScreen() { return false; }
 }

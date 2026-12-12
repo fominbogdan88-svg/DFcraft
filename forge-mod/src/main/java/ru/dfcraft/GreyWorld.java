@@ -73,14 +73,17 @@ public final class GreyWorld {
     private static boolean apparition(ServerPlayer p, int stage) {
         ServerLevel level = (ServerLevel)p.level();
         // Each successful sighting gets closer; do not generate or force-load chunks.
-        double minimum = stage == 0 ? 32 : stage == 1 ? 16 : 5;
-        double spread = stage == 0 ? 12 : stage == 1 ? 10 : 4;
-        for (int attempt = 0; attempt < 32; attempt++) {
-            double angle = p.getRandom().nextDouble() * Math.PI * 2;
+        double minimum = stage == 0 ? 24 : stage == 1 ? 14 : 5;
+        double spread = stage == 0 ? 8 : stage == 1 ? 7 : 4;
+        var look = p.getLookAngle();
+        double forward = Math.atan2(look.z, look.x);
+        for (int attempt = 0; attempt < 64; attempt++) {
+            // Prefer the area the player is looking at, not a random point behind them.
+            double angle = forward + (p.getRandom().nextDouble() - 0.5) * Math.PI / 2;
             double radius = minimum + p.getRandom().nextDouble() * spread;
             int x = (int)Math.floor(p.getX() + Math.cos(angle) * radius);
             int z = (int)Math.floor(p.getZ() + Math.sin(angle) * radius);
-            for (int dy = -4; dy <= 4; dy++) {
+            for (int dy = -8; dy <= 8; dy++) {
                 BlockPos spawn = new BlockPos(x, (int)Math.floor(p.getY()) + dy, z);
                 if (!level.hasChunkAt(spawn) || !level.getWorldBorder().isWithinBounds(spawn) || !level.isEmptyBlock(spawn) ||
                     !level.isEmptyBlock(spawn.above()) || !level.getBlockState(spawn.below()).blocksMotion()) continue;
@@ -89,6 +92,7 @@ public final class GreyWorld {
                 di.configure(p, stage);
                 float yaw = (float)(Math.atan2(p.getZ() - (z + .5), p.getX() - (x + .5)) * 180.0 / Math.PI) - 90;
                 di.moveTo(x + .5, spawn.getY(), z + .5, yaw, 0);
+                if (!p.hasLineOfSight(di)) continue;
                 di.setYHeadRot(yaw);
                 if (!level.addFreshEntity(di)) return false;
                 // Only the player whose apparition it is hears the cue.
@@ -229,8 +233,10 @@ public final class GreyWorld {
                 int glimpse = s.getInt("diGlimpse");
                 if (glimpse <= 0) {
                     int stage = Math.clamp(s.getInt("diApproachStage"), 0, 2);
-                    if (apparition(p, stage)) s.putInt("diApproachStage", Math.min(2, stage + 1));
-                    s.putInt("diGlimpse", 30);
+                    boolean seen = apparition(p, stage);
+                    if (seen) s.putInt("diApproachStage", Math.min(2, stage + 1));
+                    // Retry promptly if terrain or unloaded chunks prevented a sighting.
+                    s.putInt("diGlimpse", seen ? 7 : 2);
                 } else s.putInt("diGlimpse", glimpse - 1);
             } else {
                 s.putInt("diGlimpse", 0);
