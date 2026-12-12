@@ -1,0 +1,2 @@
+summon minecraft:zombie ~4 ~ ~ {Tags:["df_nazar"],CustomName:'{"text":"Назар — дофаминовый босс","color":"dark_purple","bold":true}',CustomNameVisible:1b,PersistenceRequired:1b,Health:100.0f,attributes:[{id:"minecraft:generic.max_health",base:100.0d},{id:"minecraft:generic.attack_damage",base:8.0d},{id:"minecraft:generic.movement_speed",base:0.3d}],active_effects:[{id:"minecraft:fire_resistance",amplifier:0b,duration:2147483647,show_particles:0b}]}
+tellraw @a {"text":"Назар появился! Победа над ним — только начало восстановления.","color":"dark_purple"}
