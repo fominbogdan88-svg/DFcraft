@@ -152,7 +152,7 @@ public final class GreyWorld {
         boolean moved = p.teleportTo(grey, pos(p, 3, 65, 4).getX() + .5, 65, pos(p, 3, 65, 4).getZ() + .5,
             Set.of(), p.getYRot(), p.getXRot());
         if (!moved) state.putBoolean("greyActive", false);
-        else title(p);
+        else { title(p); say(p, "Решите задания — или ударьте Ди, чтобы немедленно вернуться. Удар навсегда лишит мир красок и музыки: дофамин останется только у товаров OCTOPUS."); }
     }
     private static boolean relocate(ServerPlayer p, CompoundTag s) {
         ResourceLocation id = ResourceLocation.tryParse(s.getString("returnDimension"));
@@ -184,6 +184,25 @@ public final class GreyWorld {
         DFcraft.grantFreedom(p);
         say(p, "Вы вернулись. Ди больше не удерживает вас.");
     }
+
+    static boolean strikeDi(ServerPlayer p) {
+        CompoundTag s = DFcraft.state(p);
+        if (!inside(p) || !s.getBoolean("greyActive") || !relocate(p, s)) return false;
+        s.putBoolean("greyActive", false);
+        s.putBoolean("diBargain", true);
+        s.putInt("dopamine", 60);
+        s.putInt("dopamineDrainSeconds", 0);
+        s.putInt("diCountdown", 0);
+        s.putString("session", "");
+        s.putInt("spotifyLease", 0);
+        s.putInt("lipstickLease", 0);
+        closeTrialForBargain(p);
+        PhoneNetwork.sync(p);
+        say(p, "Вы ударили Ди и вернулись. Мир навсегда серый и без музыки; дофамин приносят только товары и заряд OCTOPUS.");
+        return true;
+    }
+
+    private static void closeTrialForBargain(ServerPlayer p) { PhoneNetwork.closeTrial(p); }
 
     static int emergencyEscape(ServerPlayer p) {
         CompoundTag s = DFcraft.state(p);
@@ -258,7 +277,7 @@ public final class GreyWorld {
             if (p.tickCount % 20 != 0) return;
             int protection = s.getInt("diProtection");
             if (protection > 0) s.putInt("diProtection", protection - 1);
-            if (s.getBoolean("freedom")) { s.putInt("diGlimpse", 0); s.putInt("diCountdown", 0); return; }
+            if (s.getBoolean("freedom") || s.getBoolean("diBargain")) { s.putInt("diGlimpse", 0); s.putInt("diCountdown", 0); return; }
             int dopamine = s.getInt("dopamine");
             if (dopamine <= 15) {
                 int glimpse = s.getInt("diGlimpse");

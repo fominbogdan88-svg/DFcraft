@@ -64,7 +64,7 @@ public final class SpotifyPlayer {
     }
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level != null && mc.level.dimension().location().equals(GREY)) {
+        if (mc.level != null && (mc.level.dimension().location().equals(GREY) || PhoneClientState.get().diBargain())) {
             stop(mc);
             // Stop vanilla background music and jukebox sounds on this client, without muting other sound categories.
             if (mc.player != null && (!greySilenced || mc.player.tickCount % 20 == 0)) {
