@@ -52,9 +52,10 @@ public final class DFcraft {
     public DFcraft(FMLJavaModLoadingContext context) {
         ITEMS.register(context.getModEventBus());
         MinecraftForge.EVENT_BUS.register(this);
+        MinecraftForge.EVENT_BUS.register(new GreyWorld());
     }
 
-    private static CompoundTag state(ServerPlayer p) {
+    static CompoundTag state(ServerPlayer p) {
         CompoundTag persistent = p.getPersistentData();
         if (!persistent.contains(DATA)) {
             CompoundTag tag = new CompoundTag();
@@ -100,6 +101,11 @@ public final class DFcraft {
         if (s.getInt("cooldown") > 0) { message(p, "Телефон ещё занят."); return; }
         s.putString("session", session);
         s.putInt("sessionTimer", duration);
+        if (session.equals("dota")) {
+            s.putInt("dotaStep", 0);
+            s.putBoolean("dotaCompleted", false);
+            nextDotaRound(p, s);
+        }
         message(p, "Приложение открыто на " + duration + " с. Нажмите «Пауза», чтобы закрыть без награды.");
     }
 
@@ -116,6 +122,10 @@ public final class DFcraft {
         s.putInt("sessionTimer", remaining);
         if (remaining > 0) return;
         s.putString("session", "");
+        if (session.equals("dota") && !s.getBoolean("dotaCompleted")) {
+            message(p, "Мини-матч завершился без награды: раунды не пройдены.");
+            return;
+        }
         switch (session) {
             case "tiktok" -> {
                 if (s.getInt("views") >= 40) return;
@@ -129,6 +139,31 @@ public final class DFcraft {
             case "adult" -> reward(p, 18, 5, 30);
             default -> { }
         }
+    }
+
+    private static void nextDotaRound(ServerPlayer p, CompoundTag s) {
+        int choice = p.getRandom().nextInt(2);
+        s.putInt("dotaChoice", choice);
+        String cue = choice == 0 ? "Противник открывается — атакуйте! " : "Противник готовит удар — защищайтесь! ";
+        p.sendSystemMessage(Component.literal("Матч: " + cue)
+            .append(button("Атака", "dota_attack")).append(button("Защита", "dota_defend")));
+    }
+
+    private static void playDotaRound(ServerPlayer p, CompoundTag s, int action) {
+        if (!s.getString("session").equals("dota") || s.getBoolean("dotaCompleted")) {
+            message(p, "Сейчас нет активного раунда.");
+            return;
+        }
+        if (action != s.getInt("dotaChoice")) {
+            message(p, "Неверное действие. Внимательно прочитайте подсказку и попробуйте снова.");
+            return;
+        }
+        int progress = s.getInt("dotaStep") + 1;
+        s.putInt("dotaStep", progress);
+        if (progress >= 3) {
+            s.putBoolean("dotaCompleted", true);
+            message(p, "Три раунда пройдены! Дождитесь конца матча для награды.");
+        } else nextDotaRound(p, s);
     }
 
     private static int chat(ServerPlayer sender, String text) {
@@ -146,6 +181,7 @@ public final class DFcraft {
     }
 
     private static int action(ServerPlayer p, String action) {
+        if (GreyWorld.inside(p)) { message(p, "Телефон не работает в Сером мире."); return 0; }
         if (!hasPhone(p)) { message(p, "Нужен телефон в инвентаре."); return 0; }
         CompoundTag s = state(p);
         switch (action) {
@@ -156,6 +192,8 @@ public final class DFcraft {
             }
             case "youtube" -> startSession(p, "youtube", 5);
             case "dota" -> startSession(p, "dota", 20);
+            case "dota_attack" -> playDotaRound(p, s, 0);
+            case "dota_defend" -> playDotaRound(p, s, 1);
             case "telegram" -> {
                 p.sendSystemMessage(Component.literal("Чат игроков: ").append(Component.literal("[Написать сообщение]")
                     .withStyle(style -> style.withColor(ChatFormatting.AQUA).withClickEvent(
@@ -242,6 +280,12 @@ public final class DFcraft {
 
     @SubscribeEvent public void logout(PlayerEvent.PlayerLoggedOutEvent event) {
         UUID id = event.getEntity().getUUID();
+        if (event.getEntity() instanceof ServerPlayer player) {
+            CompoundTag s = state(player);
+            s.putBoolean("confirm", false);
+            s.putInt("orderConfirm", 0);
+            s.putInt("sugarConfirmTimer", 0);
+        }
         ServerBossEvent bar = bars.remove(id);
         walking.remove(id);
         if (bar != null) bar.removeAllPlayers();
@@ -254,7 +298,7 @@ public final class DFcraft {
 
     // The finish event is fired after actual consumption, not when eating starts.
     @SubscribeEvent public void food(LivingEntityUseItemEvent.Finish event) {
-        if (!(event.getEntity() instanceof ServerPlayer p) || p.isCreative() || p.isSpectator()) return;
+        if (!(event.getEntity() instanceof ServerPlayer p) || p.isCreative() || p.isSpectator() || GreyWorld.inside(p)) return;
         if (!event.getItem().has(DataComponents.FOOD)) return;
         CompoundTag s = state(p);
         if (s.getInt("foodCooldown") > 0) return;
@@ -264,7 +308,7 @@ public final class DFcraft {
 
     // A deliberately narrow allowlist avoids rewarding reversible packing recipes.
     @SubscribeEvent public void crafted(PlayerEvent.ItemCraftedEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer p) || p.isCreative() || p.isSpectator()) return;
+        if (!(event.getEntity() instanceof ServerPlayer p) || p.isCreative() || p.isSpectator() || GreyWorld.inside(p)) return;
         ItemStack item = event.getCrafting();
         if (!(item.is(Items.CRAFTING_TABLE) || item.is(Items.FURNACE) ||
               item.is(Items.STONE_PICKAXE) || item.is(Items.IRON_PICKAXE) ||
@@ -297,7 +341,8 @@ public final class DFcraft {
     @SubscribeEvent public void tick(TickEvent.PlayerTickEvent.Post event) {
         if (!(event.player instanceof ServerPlayer p)) return;
         CompoundTag s = state(p);
-        trackWalking(p, s);
+        if (!GreyWorld.inside(p)) trackWalking(p, s);
+        else walking.remove(p.getUUID());
         ServerBossEvent bar = bars.get(p.getUUID());
         if (bar != null) bar.setProgress(Math.clamp(s.getInt("dopamine") / 100f, 0f, 1f));
         int ticks = s.getInt("ticks") + 1;
@@ -311,6 +356,7 @@ public final class DFcraft {
         if (seconds >= 30) seconds = 0;
         s.putInt("seconds", seconds);
         int addiction = s.getInt("addiction");
+        if (GreyWorld.inside(p)) return;
         int loss = seconds % 10 == 0 ? 1 : 0;
         if (addiction >= 70 && seconds % 15 == 0) loss++;
         else if (addiction >= 40 && addiction < 70 && seconds == 0) loss++;
@@ -380,6 +426,7 @@ public final class DFcraft {
             ItemStack stack = player.getItemInHand(hand);
             if (!(player instanceof ServerPlayer p)) return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
             CompoundTag s = state(p);
+            if (GreyWorld.inside(p)) { message(p, "Сахарочек здесь не действует."); return InteractionResultHolder.fail(stack); }
             if (s.getInt("sugarCooldown") > 0) {
                 message(p, "Сахарочек пока нельзя использовать снова.");
                 return InteractionResultHolder.fail(stack);

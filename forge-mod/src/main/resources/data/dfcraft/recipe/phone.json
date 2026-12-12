@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": ["igi", "iri", "iii"],
+  "key": {
+    "i": {"item": "minecraft:iron_ingot"},
+    "g": {"item": "minecraft:glass_pane"},
+    "r": {"item": "minecraft:redstone"}
+  },
+  "result": {"id": "dfcraft:phone", "count": 1}
+}
