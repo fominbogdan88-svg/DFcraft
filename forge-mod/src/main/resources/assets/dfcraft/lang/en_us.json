@@ -1,1 +1,6 @@
-{"item.dfcraft.phone":"Phone"}
+{
+  "item.dfcraft.phone": "Phone",
+  "item.dfcraft.sugar_spark": "Spark Sugar",
+  "item.dfcraft.sugar_wave": "Wave Sugar",
+  "item.dfcraft.sugar_black": "Black Sugar"
+}

@@ -1,1 +1,6 @@
-{"item.dfcraft.phone":"Телефон"}
+{
+  "item.dfcraft.phone": "Телефон",
+  "item.dfcraft.sugar_spark": "Сахар «Искра»",
+  "item.dfcraft.sugar_wave": "Сахар «Волна»",
+  "item.dfcraft.sugar_black": "Чёрный сахар"
+}

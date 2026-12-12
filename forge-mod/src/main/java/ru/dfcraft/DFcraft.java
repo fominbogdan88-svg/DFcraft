@@ -13,6 +13,8 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -39,6 +41,9 @@ public final class DFcraft {
     private static final String DATA = "DFcraftState";
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
     public static final RegistryObject<Item> PHONE = ITEMS.register("phone", () -> new Phone(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> SPARK = ITEMS.register("sugar_spark", () -> new OctopusSugar(25, 8, 0));
+    public static final RegistryObject<Item> WAVE = ITEMS.register("sugar_wave", () -> new OctopusSugar(40, 15, 1));
+    public static final RegistryObject<Item> BLACK = ITEMS.register("sugar_black", () -> new OctopusSugar(60, 25, 2));
     private final Map<UUID, ServerBossEvent> bars = new HashMap<>();
     private final Map<UUID, WalkSample> walking = new HashMap<>();
 
@@ -108,8 +113,31 @@ public final class DFcraft {
             }
             case "octopus" -> {
                 if (s.getInt("views") < 40) { message(p, "ОКТОПУС ещё заблокирован."); break; }
+                p.sendSystemMessage(Component.literal("◼ ОКТОПУС: быстрый заряд или доставка сахара? ")
+                    .append(button("Заряд", "octopus_charge")).append(button("Магазин", "shop")));
+            }
+            case "octopus_charge" -> {
+                if (s.getInt("views") < 40) { message(p, "ОКТОПУС ещё заблокирован."); break; }
                 reward(p, 15, 4, 25);
             }
+            case "shop" -> {
+                if (s.getInt("views") < 40) { message(p, "ОКТОПУС ещё заблокирован."); break; }
+                p.sendSystemMessage(Component.literal("Сахар даёт сильный заряд, но затрудняет восстановление. ")
+                    .append(button("Искра: 1 алмаз", "buy_spark"))
+                    .append(button("Волна: 2 алмаза", "buy_wave"))
+                    .append(button("Чёрный: 4 алмаза", "buy_black")));
+            }
+            case "buy_spark", "buy_wave", "buy_black" -> {
+                if (s.getInt("views") < 40) { message(p, "ОКТОПУС ещё заблокирован."); break; }
+                if (s.getInt("order") != 0) { message(p, "Предыдущий заказ ещё не доставлен."); break; }
+                int type = action.equals("buy_spark") ? 1 : action.equals("buy_wave") ? 2 : 3;
+                s.putInt("orderConfirm", type);
+                int price = sugarPrice(type);
+                p.sendSystemMessage(Component.literal("Подтвердить заказ за " + price + " алм.? ")
+                    .append(button("Да", "order_yes")).append(button("Нет", "order_no")));
+            }
+            case "order_no" -> s.putInt("orderConfirm", 0);
+            case "order_yes" -> confirmOrder(p, s);
             case "adult" -> {
                 s.putBoolean("confirm", true);
                 p.sendSystemMessage(Component.literal("Продолжить? ").append(button("Да", "yes")).append(button("Нет", "no")));
@@ -122,7 +150,8 @@ public final class DFcraft {
             }
             case "rest" -> {
                 if (s.getInt("restCooldown") > 0) { message(p, "Пауза пока недоступна."); break; }
-                s.putInt("addiction", Math.max(0, s.getInt("addiction") - 4));
+                int recovery = s.getInt("sugarRecovery") > 0 ? 2 : 4;
+                s.putInt("addiction", Math.max(0, s.getInt("addiction") - recovery));
                 s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 5));
                 s.putInt("restCooldown", 60);
                 message(p, "Вы отложили телефон и отдохнули.");
@@ -196,7 +225,8 @@ public final class DFcraft {
         double total = Math.min(50.0, s.getDouble("walkDistance") + distance);
         if (total >= 50.0 && s.getInt("walkCooldown") == 0) {
             s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 2));
-            s.putInt("addiction", Math.max(0, s.getInt("addiction") - 2));
+            int recovery = s.getInt("sugarRecovery") > 0 ? 1 : 2;
+            s.putInt("addiction", Math.max(0, s.getInt("addiction") - recovery));
             s.putInt("walkCooldown", 10);
             total = 0;
         }
@@ -212,8 +242,9 @@ public final class DFcraft {
         int ticks = s.getInt("ticks") + 1;
         s.putInt("ticks", ticks);
         if (ticks % 20 != 0) return;
-        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown"})
+        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery"})
             if (s.getInt(timer) > 0) s.putInt(timer, s.getInt(timer) - 1);
+        deliverOrder(p, s);
         int seconds = s.getInt("seconds") + 1;
         if (seconds >= 30) seconds = 0;
         s.putInt("seconds", seconds);
@@ -223,6 +254,85 @@ public final class DFcraft {
         else if (addiction >= 40 && addiction < 70 && seconds == 0) loss++;
         s.putInt("dopamine", Math.max(0, s.getInt("dopamine") - loss));
         if (ticks >= 1200) s.putInt("ticks", 0);
+    }
+
+    private static int sugarPrice(int type) {
+        return type == 1 ? 1 : type == 2 ? 2 : type == 3 ? 4 : 0;
+    }
+
+    private static void confirmOrder(ServerPlayer p, CompoundTag s) {
+        int type = s.getInt("orderConfirm");
+        s.putInt("orderConfirm", 0);
+        int price = sugarPrice(type);
+        if (price == 0 || s.getInt("views") < 40 || s.getInt("order") != 0) {
+            message(p, "Нет доступного заказа для подтверждения.");
+            return;
+        }
+        int total = 0;
+        for (ItemStack stack : p.getInventory().items)
+            if (stack.is(Items.DIAMOND)) total += stack.getCount();
+        if (total < price) { message(p, "Недостаточно алмазов."); return; }
+        int remaining = price;
+        for (ItemStack stack : p.getInventory().items) {
+            if (!stack.is(Items.DIAMOND)) continue;
+            int take = Math.min(remaining, stack.getCount());
+            stack.shrink(take);
+            remaining -= take;
+            if (remaining == 0) break;
+        }
+        p.getInventory().setChanged();
+        s.putInt("order", type);
+        s.putInt("deliveryTimer", 30);
+        message(p, "Заказ принят. Доставка через 30 секунд игры.");
+    }
+
+    private static void deliverOrder(ServerPlayer p, CompoundTag s) {
+        int type = s.getInt("order");
+        if (type == 0) return;
+        int time = s.getInt("deliveryTimer");
+        if (time > 0) { s.putInt("deliveryTimer", time - 1); return; }
+        Item item = switch (type) {
+            case 1 -> SPARK.get();
+            case 2 -> WAVE.get();
+            case 3 -> BLACK.get();
+            default -> null;
+        };
+        if (item == null) return;
+        if (p.getInventory().add(new ItemStack(item))) {
+            s.putInt("order", 0);
+            message(p, "ОКТОПУС доставил ваш заказ.");
+        }
+    }
+
+    private static final class OctopusSugar extends Item {
+        private final int dopamine;
+        private final int addiction;
+        private final int kind;
+        private OctopusSugar(int dopamine, int addiction, int kind) {
+            super(new Item.Properties());
+            this.dopamine = dopamine;
+            this.addiction = addiction;
+            this.kind = kind;
+        }
+        @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+            ItemStack stack = player.getItemInHand(hand);
+            if (!(player instanceof ServerPlayer p)) return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+            CompoundTag s = state(p);
+            if (s.getInt("sugarCooldown") > 0) {
+                message(p, "Сахар пока нельзя использовать снова.");
+                return InteractionResultHolder.fail(stack);
+            }
+            s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + dopamine));
+            s.putInt("addiction", Math.min(100, s.getInt("addiction") + addiction));
+            s.putInt("sugarCooldown", 90);
+            s.putInt("sugarRecovery", 300);
+            if (kind == 0) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600, 0));
+            if (kind == 1) p.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 600, 0));
+            if (kind == 2) p.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 400, 0));
+            if (!p.getAbilities().instabuild) stack.shrink(1);
+            message(p, "Сильный заряд. Восстановление теперь замедлено.");
+            return InteractionResultHolder.consume(stack);
+        }
     }
 
     private static final class Phone extends Item {
