@@ -6,6 +6,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import ru.dfcraft.PhoneNetwork;
 
 /** Phone UI; the server decides every result and sends the displayed state. */
@@ -22,9 +23,21 @@ public final class PhoneScreen extends Screen {
     /** Text remains a real accessible widget; only its visual skin is custom. */
     private static final class NeonButton extends Button {
         private final int accent;
+        private final ResourceLocation icon;
         NeonButton(String text, int x, int y, int width, int accent, Runnable action) {
             super(x, y, width, 20, Component.literal(text), b -> action.run(), DEFAULT_NARRATION);
             this.accent = accent;
+            String iconName = switch (text) {
+                case "TikTok" -> "tiktok";
+                case "YouTube" -> "youtube";
+                case "Telegram" -> "telegram";
+                case "Dota" -> "dota2";
+                case "18+" -> "adult";
+                case "Плюшки" -> "perks";
+                case "ОКТОПУС" -> "octopus";
+                default -> null;
+            };
+            this.icon = iconName == null ? null : ResourceLocation.fromNamespaceAndPath("dfcraft", "textures/gui/apps/" + iconName + ".png");
         }
         @Override protected void renderWidget(GuiGraphics g, int mouseX, int mouseY, float partial) {
             int x = getX(), y = getY(), w = getWidth();
@@ -33,7 +46,8 @@ public final class PhoneScreen extends Screen {
             g.fill(x, y, x+w, y+20, edge);
             g.fill(x+1, y+1, x+w-1, y+19, focused ? 0xff373156 : 0xff191c36);
             g.fill(x+1, y+1, x+4, y+19, accent);
-            g.drawCenteredString(Minecraft.getInstance().font, getMessage(), x+w/2+1, y+6, active ? 0xffffffff : 0xff777888);
+            if (icon != null) g.blit(icon, x+6, y+2, 0, 0, 16, 16, 16, 16);
+            g.drawCenteredString(Minecraft.getInstance().font, getMessage(), x+w/2+(icon != null ? 9 : 1), y+6, active ? 0xffffffff : 0xff777888);
         }
     }
     private void button(String label, int x, int y, int w, Runnable action) {
