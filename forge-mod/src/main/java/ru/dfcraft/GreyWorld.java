@@ -146,9 +146,15 @@ public final class GreyWorld {
         state.putFloat("returnYaw", p.getYRot());
         state.putFloat("returnPitch", p.getXRot());
         state.putBoolean("greyActive", true);
+        state.putInt("diCountdown", 0);
+        state.putInt("diProtection", 0);
         prepare(grey, p, state);
         state.putString("session", "");
         state.putInt("sessionTimer", 0);
+        state.remove("sessions");
+        state.putBoolean("spotifyActive", false);
+        state.putInt("spotifyLease", 0);
+        state.putInt("lipstickLease", 0);
         boolean moved = p.teleportTo(grey, pos(p, 3, 65, 4).getX() + .5, 65, pos(p, 3, 65, 4).getZ() + .5,
             Set.of(), p.getYRot(), p.getXRot());
         if (!moved) state.putBoolean("greyActive", false);
@@ -198,6 +204,8 @@ public final class GreyWorld {
         s.putInt("dopamineDrainSeconds", 0);
         s.putInt("diCountdown", 0);
         s.putString("session", "");
+        s.remove("sessions");
+        s.putBoolean("spotifyActive", false);
         s.putInt("spotifyLease", 0);
         s.putInt("lipstickLease", 0);
         closeTrialForBargain(p);
@@ -255,14 +263,6 @@ public final class GreyWorld {
         event.getDispatcher().register(Commands.literal("di_answer")
             .then(Commands.argument("choice", StringArgumentType.word()).executes(c ->
                 answer(c.getSource().getPlayerOrException(), StringArgumentType.getString(c, "choice")))));
-        event.getDispatcher().register(Commands.literal("dfcraft_admin").requires(OwnerAccess::allowed)
-            .then(Commands.literal("escape").then(Commands.argument("player", EntityArgument.player())
-                .executes(c -> {
-                    ServerPlayer target = EntityArgument.getPlayer(c, "player");
-                    int result = emergencyEscape(target);
-                    if (result == 0) result = NazarArena.emergencyEscape(target);
-                    return result;
-                }))));
     }
 
     @SubscribeEvent public void tick(TickEvent.PlayerTickEvent.Post event) {
@@ -282,7 +282,7 @@ public final class GreyWorld {
             if (p.tickCount % 20 != 0) return;
             int protection = s.getInt("diProtection");
             if (protection > 0) s.putInt("diProtection", protection - 1);
-            if (s.getBoolean("freedom") || s.getBoolean("diBargain")) { s.putInt("diGlimpse", 0); s.putInt("diCountdown", 0); return; }
+            if (s.getBoolean("freedom")) { s.putInt("diGlimpse", 0); s.putInt("diCountdown", 0); return; }
             int dopamine = s.getInt("dopamine");
             if (dopamine <= 15) {
                 int glimpse = s.getInt("diGlimpse");

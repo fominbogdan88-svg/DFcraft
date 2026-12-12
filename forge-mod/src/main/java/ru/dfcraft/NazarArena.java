@@ -153,6 +153,11 @@ public final class NazarArena {
     }
     @SubscribeEvent public void commands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("nazar")
+            .executes(c -> {
+                ServerPlayer p = c.getSource().getPlayerOrException();
+                say(p, "Используйте /nazar start для начала встречи или /nazar join <ник> для входа в существующую.");
+                return 1;
+            })
             .then(Commands.literal("start").executes(c -> start(c.getSource().getPlayerOrException())))
             .then(Commands.literal("join").then(Commands.argument("host",EntityArgument.player())
                 .executes(c -> join(c.getSource().getPlayerOrException(),EntityArgument.getPlayer(c,"host"))))));

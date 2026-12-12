@@ -14,7 +14,8 @@ import ru.dfcraft.DFcraft;
 @Mod.EventBusSubscriber(modid = DFcraft.ID, value = Dist.CLIENT)
 public final class SugarResourcePack {
     private static final Logger LOGGER = LogUtils.getLogger();
-    private static final String PACK_ID = "file/Smoube-1.21.zip";
+    private static final String PACK_ID = "file/tooniverse_32x_v1.3.3_for_1.20.6-1.21.zip";
+    private static final String PACK_NAME = "tooniverse_32x_v1.3.3_for_1.20.6-1.21.zip";
     private static boolean addedByMod, attempted, reloading;
     private SugarResourcePack() { }
 
@@ -24,7 +25,7 @@ public final class SugarResourcePack {
             reloading = false;
             if (error != null) {
                 LOGGER.error("DFcraft: resource-pack reload failed", error);
-                if (mc.player != null) mc.player.sendSystemMessage(Component.literal("DFcraft: не удалось загрузить ресурспак Smoube."));
+                if (mc.player != null) mc.player.sendSystemMessage(Component.literal("DFcraft: не удалось загрузить ресурспак Tooniverse."));
             }
         }));
     }
@@ -47,7 +48,7 @@ public final class SugarResourcePack {
         attempted = true;
         repository.reload();
         if (!repository.isAvailable(PACK_ID)) {
-            mc.player.sendSystemMessage(Component.literal("DFcraft: для сахарного эффекта положите Smoube-1.21.zip в папку resourcepacks, не включая его вручную."));
+            mc.player.sendSystemMessage(Component.literal("DFcraft: для сахарного эффекта положите " + PACK_NAME + " в папку resourcepacks, не включая его вручную."));
             return;
         }
         // Respect a pack that the player selected before this effect.
