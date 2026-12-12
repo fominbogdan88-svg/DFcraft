@@ -1,6 +1,8 @@
 package ru.dfcraft;
 
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -68,6 +70,12 @@ public final class Surge {
             tag.putUUID("surgeOwner", p.getUUID());
             tag.putUUID("surgeToken", s.getUUID("surgeToken"));
             stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+            var enchantments = p.level().registryAccess().registryOrThrow(Registries.ENCHANTMENT);
+            stack.enchant(enchantments.getHolderOrThrow(Enchantments.UNBREAKING), 2);
+            if (kinds.get(i) == DFcraft.SURGE_SWORD.get())
+                stack.enchant(enchantments.getHolderOrThrow(Enchantments.SHARPNESS), 2);
+            else
+                stack.enchant(enchantments.getHolderOrThrow(Enchantments.EFFICIENCY), 2);
             if (p.getInventory().add(stack)) {
                 issued |= bit;
                 s.putInt("surgeIssued", issued);
