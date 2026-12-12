@@ -46,6 +46,7 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
@@ -99,6 +100,7 @@ public final class DFcraft {
 
     public DFcraft(FMLJavaModLoadingContext context) {
         BLOCKS.register(context.getModEventBus());
+        context.registerConfig(ModConfig.Type.CLIENT, ClientConfig.SPEC);
         ITEMS.register(context.getModEventBus());
         ENTITIES.register(context.getModEventBus());
         context.getModEventBus().addListener(this::attributes);
