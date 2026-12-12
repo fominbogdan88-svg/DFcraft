@@ -19,11 +19,11 @@ import ru.dfcraft.PhoneNetwork;
 /** Local resource-pack player. Server state and reward timers remain server-side. */
 @Mod.EventBusSubscriber(modid = DFcraft.ID, value = Dist.CLIENT)
 public final class SpotifyPlayer {
-    private static final ResourceLocation GREY = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_world");
+    private static final ResourceLocation GREY = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_pit");
     private static SoundInstance playing;
     private static Boolean pendingPause, channelPaused;
     private static int warmup, heartbeat, previous = -1;
-    private static boolean lipstick, greySilenced;
+    private static boolean lipstick, greySilenced, firstTrack = true;
     private SpotifyPlayer() { }
     private static ResourceLocation id(int i) { return ResourceLocation.fromNamespaceAndPath("dfcraft", i == 0 ? "spotify_lipstick" : "spotify_" + i); }
     private static ResourceLocation file(int i) { return ResourceLocation.fromNamespaceAndPath("dfcraft", "sounds/music/" + (i == 0 ? "lipstick" : "spotify_" + i) + ".ogg"); }
@@ -50,7 +50,9 @@ public final class SpotifyPlayer {
     }
 
     private static void setChannelPaused(Minecraft mc, boolean pause) {
-        if (playing == null || (channelPaused != null && channelPaused == pause)) return;
+        // A streaming source may start asynchronously after the first pause request.
+        // Repeat pause while requested rather than assuming that one early call stuck.
+        if (playing == null || (!pause && Boolean.FALSE.equals(channelPaused))) return;
         var handle = mc.getSoundManager().soundEngine.instanceToChannel.get(playing);
         if (handle == null || handle.isStopped()) return;
         handle.execute(pause ? Channel::pause : Channel::unpause);
@@ -58,11 +60,11 @@ public final class SpotifyPlayer {
     }
     private static void stop(Minecraft mc) {
         if (playing != null) mc.getSoundManager().stop(playing);
-        playing = null; warmup = 0; heartbeat = 0; lipstick = false; pendingPause = null; channelPaused = null;
+        playing = null; warmup = 0; heartbeat = 0; lipstick = false; pendingPause = null; channelPaused = null; firstTrack = true;
     }
     @SubscribeEvent public static void tick(TickEvent.ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level != null && mc.level.dimension().location().equals(GREY)) {
+        if (mc.level != null && (mc.level.dimension().location().equals(GREY) || PhoneClientState.get().diBargain())) {
             stop(mc);
             // Stop vanilla background music and jukebox sounds on this client, without muting other sound categories.
             if (mc.player != null && (!greySilenced || mc.player.tickCount % 20 == 0)) {
@@ -76,6 +78,9 @@ public final class SpotifyPlayer {
         if (mc.player == null || mc.level == null || !PhoneClientState.get().session().equals("spotify")) {
             stop(mc); return;
         }
+        // Vanilla background music is separate from the phone sound and otherwise
+        // can keep playing when the phone track is paused.
+        mc.getMusicManager().stopPlaying();
         boolean serverPaused = PhoneClientState.get().spotifyPaused();
         if (pendingPause != null && pendingPause == serverPaused) pendingPause = null;
         boolean pause = pendingPause != null ? pendingPause : serverPaused;
@@ -90,9 +95,11 @@ public final class SpotifyPlayer {
         if (playing == null || (warmup == 0 && !mc.getSoundManager().isActive(playing))) {
             List<Integer> candidates = availableTracks(mc);
             if (candidates.isEmpty()) { stop(mc); PhoneNetwork.send("spotify_stop", ""); return; }
+            if (firstTrack && candidates.size() > 1) candidates.remove(Integer.valueOf(0));
             if (candidates.size() > 1) candidates.remove(Integer.valueOf(previous));
             int selected = candidates.get(mc.player.getRandom().nextInt(candidates.size()));
             previous = selected;
+            firstTrack = false;
             lipstick = selected == 0;
             PhoneNetwork.send(lipstick ? "lipstick_start" : "spotify_track_normal", "");
             heartbeat = 0;

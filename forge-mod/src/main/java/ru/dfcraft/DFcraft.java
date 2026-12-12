@@ -68,6 +68,8 @@ public final class DFcraft {
     private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ID);
     public static final RegistryObject<Block> FLYER = BLOCKS.register("octopus_flyer", () ->
         new FlyerBlock(BlockBehaviour.Properties.of().noCollission().instabreak().sound(SoundType.WOOL)));
+    public static final RegistryObject<Block> DAMAGED_FLYER = BLOCKS.register("octopus_flyer_damaged", () ->
+        new FlyerBlock(BlockBehaviour.Properties.of().noCollission().instabreak().sound(SoundType.WOOL)));
     public static final RegistryObject<Item> FLYER_ITEM = ITEMS.register("octopus_flyer", () ->
         new BlockItem(FLYER.get(), new Item.Properties()));
     public static final RegistryObject<Block> OCTOPUS_BANNER = BLOCKS.register("octopus_banner", () ->
@@ -78,7 +80,7 @@ public final class DFcraft {
     public static final RegistryObject<EntityType<DiEntity>> DI = ENTITIES.register("di", () ->
         EntityType.Builder.of(DiEntity::new, MobCategory.CREATURE).sized(0.6f, 1.8f).clientTrackingRange(10).build("di"));
     public static final RegistryObject<EntityType<NazarEntity>> NAZAR = ENTITIES.register("nazar", () ->
-        EntityType.Builder.of(NazarEntity::new, MobCategory.MONSTER).sized(0.6f, 1.8f).clientTrackingRange(10).build("nazar"));
+        EntityType.Builder.of(NazarEntity::new, MobCategory.MONSTER).sized(1.2f, 3.6f).clientTrackingRange(10).build("nazar"));
     public static final RegistryObject<Item> NAZAR_BADGE = ITEMS.register("nazar_badge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> PHONE = ITEMS.register("phone", () -> new Phone(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> PHONE_GROWN_1 = ITEMS.register("phone_grown_1", () -> new Item(new Item.Properties()));
@@ -105,7 +107,8 @@ public final class DFcraft {
         new ShovelItem(Tiers.NETHERITE, new Item.Properties().attributes(ShovelItem.createAttributes(Tiers.NETHERITE, 1.5f, -3f))));
     public static final RegistryObject<Item> SURGE_NETHERITE_SWORD = ITEMS.register("surge_netherite_sword", () ->
         new SwordItem(Tiers.NETHERITE, new Item.Properties().attributes(SwordItem.createAttributes(Tiers.NETHERITE, 3, -2.4f))));
-    private final Map<UUID, ServerBossEvent> bars = new HashMap<>();
+    private static final Map<UUID, ServerBossEvent> bars = new HashMap<>();
+    private static final Map<UUID, ServerBossEvent> addictionBars = new HashMap<>();
     private final Map<UUID, WalkSample> walking = new HashMap<>();
 
     private record WalkSample(Level level, double x, double z) {}
@@ -160,13 +163,20 @@ public final class DFcraft {
         p.sendSystemMessage(Component.literal("Возьмите телефон в руку и нажмите ПКМ, чтобы открыть меню."));
     }
 
-    private static void reward(ServerPlayer p, int dopamine, int addiction, int cooldown) {
+    private static void addAddiction(CompoundTag s, int amount) {
+        int total = s.getInt("addictionFraction") + amount;
+        int value = Math.min(100, s.getInt("addiction") + total / 5);
+        s.putInt("addiction", value);
+        s.putInt("addictionFraction", value == 100 ? 0 : total % 5);
+    }
+
+    private static void reward(ServerPlayer p, int dopamine, int addiction, int cooldown, boolean octopus) {
         CompoundTag s = state(p);
         if (s.getInt("cooldown") > 0) { message(p, "Телефон ещё занят."); return; }
-        s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + dopamine));
-        s.putInt("addiction", Math.min(100, s.getInt("addiction") + addiction));
+        if (!s.getBoolean("freedom") && (!s.getBoolean("diBargain") || octopus)) s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + dopamine));
+        addAddiction(s, addiction);
         s.putInt("cooldown", cooldown);
-        message(p, "Получен заряд: +" + dopamine);
+        message(p, s.getBoolean("freedom") || (s.getBoolean("diBargain") && !octopus) ? "Приложение завершено без дофамина." : "Получен заряд: +" + dopamine);
     }
 
     private static void startSession(ServerPlayer p, String session, int duration) {
@@ -193,7 +203,7 @@ public final class DFcraft {
             return;
         }
         if (session.equals("spotify")) {
-            if (GreyWorld.inside(p) || NazarArena.inside(p) || s.getInt("spotifyLease") <= 0) {
+            if (GreyWorld.inside(p) || NazarArena.inside(p) || s.getBoolean("diBargain") || s.getInt("spotifyLease") <= 0) {
                 s.putString("session", ""); s.putInt("spotifyLease", 0);
                 message(p, "Музыка остановлена.");
                 return;
@@ -203,8 +213,8 @@ public final class DFcraft {
             int time = s.getInt("sessionTimer") + 1;
             if (time >= 10) {
                 time = 0;
-                s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 1));
-                s.putInt("addiction", Math.min(100, s.getInt("addiction") + 3));
+                if (!s.getBoolean("freedom") && !s.getBoolean("diBargain")) s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 1));
+                addAddiction(s, 3);
             }
             s.putInt("sessionTimer", time);
             return;
@@ -221,18 +231,18 @@ public final class DFcraft {
             case "tiktok" -> {
                 if (s.getInt("views") >= 40) return;
                 s.putInt("views", s.getInt("views") + 1);
-                reward(p, 8, 2, 10);
+                reward(p, 8, 2, 10, false);
                 if (s.getInt("views") == 40) {
                     message(p, "Лента больше не радует. Проверьте сообщения OCTOPUS.");
-                    octopusLine(s, "OCTOPUS: Лента больше не радует? У нас есть кое-что интереснее.");
+                    storyOctopus(p, "Лента больше не радует? Ты привык к прежним впечатлениям. У нас есть кое-что интереснее — загляни в магазин.");
                 }
             }
-            case "youtube" -> reward(p, 12, 3, 20);
-            case "dota" -> reward(p, 20, 5, 45);
-            case "octopus" -> reward(p, 15, 4, 25);
+            case "youtube" -> reward(p, 12, 3, 20, false);
+            case "dota" -> reward(p, 20, 5, 45, false);
+            case "octopus" -> reward(p, 15, 4, 25, true);
             case "adult" -> {
-                reward(p, 18, 5, 30);
-                p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 60, 0));
+                reward(p, 18, 5, 30, false);
+                if (s.getInt("dopamine") < 9) p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 60, 0));
             }
             default -> { }
         }
@@ -290,6 +300,14 @@ public final class DFcraft {
         s.putString("octopusChat", history);
     }
 
+    /** Deliver story messages privately and retain them in the phone conversation. */
+    static void storyOctopus(ServerPlayer p, String text) {
+        octopusLine(state(p), "OCTOPUS: " + text);
+        p.sendSystemMessage(Component.literal("OCTOPUS: ").withStyle(ChatFormatting.AQUA, ChatFormatting.BOLD)
+            .append(Component.literal(text).withStyle(ChatFormatting.RESET)));
+        p.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, .25f, 1.4f);
+    }
+
     /** A private scripted conversation; not a player-to-player broadcast or a command. */
     static int octopusChat(ServerPlayer p, String text) {
         if (GreyWorld.inside(p) || NazarArena.inside(p) || !hasPhone(p)) {
@@ -345,6 +363,7 @@ public final class DFcraft {
                 s.putInt("orderConfirm", 0);
             }
             case "spotify_start" -> {
+                if (s.getBoolean("diBargain")) { message(p, "Музыка больше не играет."); break; }
                 if (!s.getString("session").isEmpty() && !s.getString("session").equals("spotify")) {
                     message(p, "Сначала закройте другое приложение."); break;
                 }
@@ -366,16 +385,18 @@ public final class DFcraft {
             case "lipstick_resume" -> {
                 if (s.getString("session").equals("spotify") && !s.getBoolean("spotifyPaused")) {
                     s.putInt("lipstickLease", 15); s.putInt("spotifyLease", 20);
+                    p.sendSystemMessage(Component.literal("LIPSTICK: праздничные эффекты возобновлены."));
                 }
             }
             case "lipstick_start" -> {
                 if (!s.getString("session").equals("spotify") || s.getBoolean("spotifyPaused")) break;
                 s.putInt("lipstickLease", 15); s.putInt("spotifyLease", 20);
                 lipstickFireworks(p);
+                p.sendSystemMessage(Component.literal("LIPSTICK: включены праздничные эффекты."));
                 if (s.getInt("lipstickCooldown") <= 0) {
                     s.putInt("lipstickCooldown", 180);
-                    s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 5));
-                    s.putInt("addiction", Math.min(100, s.getInt("addiction") + 8));
+                    if (!s.getBoolean("freedom") && !s.getBoolean("diBargain")) s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 5));
+                    addAddiction(s, 8);
                     message(p, "LIPSTICK: праздничный заряд! Зависимость тоже усилилась.");
                 }
             }
@@ -408,7 +429,7 @@ public final class DFcraft {
             case "surge_sword" -> Surge.request(p, 3);
             case "nazar" -> NazarArena.offer(p);
             case "nazar_start" -> {
-                if (NazarArena.start(p) == 0) message(p, "Встреча недоступна. Нужна зависимость не ниже 70%.");
+                if (NazarArena.start(p) == 0) message(p, "Встреча недоступна. Нужна зависимость не ниже " + NazarArena.REQUIRED_ADDICTION + "%.");
             }
             case "dota" -> startSession(p, "dota", 20);
             case "dota_attack" -> playDotaRound(p, s, 0);
@@ -447,7 +468,7 @@ public final class DFcraft {
                 if (s.getInt("restCooldown") > 0) { message(p, "Пауза пока недоступна."); break; }
                 int recovery = s.getInt("sugarRecovery") > 0 ? 2 : 4;
                 s.putInt("addiction", Math.max(0, s.getInt("addiction") - recovery));
-                s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 5));
+                if (!s.getBoolean("freedom") && !s.getBoolean("diBargain")) s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 5));
                 s.putInt("restCooldown", 60);
                 message(p, "Вы отложили телефон и отдохнули.");
             }
@@ -467,10 +488,16 @@ public final class DFcraft {
 
     @SubscribeEvent public void readFlyer(PlayerInteractEvent.RightClickBlock event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || GreyWorld.inside(p)) return;
-        if (!event.getLevel().getBlockState(event.getPos()).is(FLYER.get()) &&
-            !event.getLevel().getBlockState(event.getPos()).is(OCTOPUS_BANNER.get())) return;
+        var block = event.getLevel().getBlockState(event.getPos());
+        if (!block.is(FLYER.get()) && !block.is(DAMAGED_FLYER.get()) && !block.is(OCTOPUS_BANNER.get())) return;
         event.setCanceled(true);
-        p.displayClientMessage(Component.literal("◼ OCTOPUS: когда привычная лента перестанет радовать, мы будем рядом."), true);
+        boolean damaged = block.is(DAMAGED_FLYER.get());
+        boolean won = state(p).getBoolean("storyNazarVictory");
+        String text = damaged ? "◼ Потрёпанная листовка OCTOPUS: «Мы всё ещё здесь»." :
+            won ? "◼ OCTOPUS: офис закрыт, но мы всегда рядом." :
+            "◼ OCTOPUS: когда привычная лента перестанет радовать, мы будем рядом.";
+        p.displayClientMessage(Component.literal(text), true);
+        p.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, .2f, .8f);
     }
 
     @SubscribeEvent public void login(PlayerEvent.PlayerLoggedInEvent event) {
@@ -480,9 +507,32 @@ public final class DFcraft {
             if (p.getInventory().add(new ItemStack(PHONE.get()))) s.putBoolean("receivedPhone", true);
             else message(p, "Освободите место и войдите снова, чтобы получить телефон.");
         }
-        ServerBossEvent bar = new ServerBossEvent(Component.literal("Дофамин"), BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
-        bar.addPlayer(p);
-        bars.put(p.getUUID(), bar);
+        if (s.getBoolean("receivedPhone") && !s.getBoolean("storyPhoneIntro")) {
+            s.putBoolean("storyPhoneIntro", true);
+            storyOctopus(p, "Привет! Мы заметили, что тебе нравится чувствовать себя хорошо. Мы можем помочь тебе чувствовать себя ещё лучше.");
+            p.sendSystemMessage(Component.literal("Телефон открывается нажатием ПКМ. В нём есть отдельная переписка OCTOPUS."));
+        }
+        if (!s.getBoolean("freedom")) {
+            ServerBossEvent bar = new ServerBossEvent(Component.literal("Дофамин"), BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
+            bar.addPlayer(p);
+            bars.put(p.getUUID(), bar);
+            ServerBossEvent dependency = new ServerBossEvent(Component.literal("Зависимость"), BossEvent.BossBarColor.RED, BossEvent.BossBarOverlay.PROGRESS);
+            dependency.addPlayer(p); addictionBars.put(p.getUUID(), dependency);
+        }
+        PhoneNetwork.sync(p);
+    }
+
+    static void grantFreedom(ServerPlayer p) {
+        CompoundTag s = state(p);
+        s.putBoolean("freedom", true);
+        s.putInt("dopamine", 60);
+        s.putInt("addiction", 0);
+        ServerBossEvent bar = bars.remove(p.getUUID());
+        if (bar != null) bar.removeAllPlayers();
+        ServerBossEvent dependency = addictionBars.remove(p.getUUID());
+        if (dependency != null) dependency.removeAllPlayers();
+        var advancement = p.getServer().getAdvancements().get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(ID, "freedom"));
+        if (advancement != null) p.getAdvancements().award(advancement, "freed");
         PhoneNetwork.sync(p);
     }
 
@@ -498,6 +548,8 @@ public final class DFcraft {
             }
         }
         ServerBossEvent bar = bars.remove(id);
+        ServerBossEvent dependency = addictionBars.remove(id);
+        if (dependency != null) dependency.removeAllPlayers();
         walking.remove(id);
         if (bar != null) bar.removeAllPlayers();
     }
@@ -513,7 +565,7 @@ public final class DFcraft {
         int credited = Math.min(available, amount);
         if (credited == 0) return;
         s.putInt("naturalTotal", s.getInt("naturalTotal") + credited);
-        s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + credited));
+        if (!s.getBoolean("freedom") && !s.getBoolean("diBargain")) s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + credited));
     }
 
     // The finish event is fired after actual consumption, not when eating starts.
@@ -522,7 +574,7 @@ public final class DFcraft {
         if (!event.getItem().has(DataComponents.FOOD)) return;
         CompoundTag s = state(p);
         if (s.getInt("foodCooldown") > 0) return;
-        s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 3));
+        if (!s.getBoolean("freedom") && !s.getBoolean("diBargain")) s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 3));
         s.putInt("foodCooldown", 20);
     }
 
@@ -549,7 +601,7 @@ public final class DFcraft {
         if (distance <= 0 || distance > 0.8) return;
         double total = Math.min(50.0, s.getDouble("walkDistance") + distance);
         if (total >= 50.0 && s.getInt("walkCooldown") == 0) {
-            s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 2));
+            if (!s.getBoolean("freedom") && !s.getBoolean("diBargain")) s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + 2));
             int recovery = s.getInt("sugarRecovery") > 0 ? 1 : 2;
             s.putInt("addiction", Math.max(0, s.getInt("addiction") - recovery));
             s.putInt("walkCooldown", 10);
@@ -568,22 +620,53 @@ public final class DFcraft {
         p.playNotifySound(SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 0.35f, 1.1f);
     }
 
-    /** Short, non-destructive status effects based on each player's current dopamine. */
-    private static void dopamineEffect(ServerPlayer player, Holder<MobEffect> effect) {
-        // Never replace or remove effects from potions, beacons, food, or other mods.
-        if (!player.hasEffect(effect))
-            player.addEffect(new MobEffectInstance(effect, 45, 0, true, false, true));
+    // Track the actual instances we added, so existing beacon, potion and mod effects
+    // are not overwritten or removed. Weak keys do not retain disconnected players.
+    private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> dopamineEffects = new java.util.WeakHashMap<>();
+    private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> greyEffects = new java.util.WeakHashMap<>();
+    private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> lipstickEffects = new java.util.WeakHashMap<>();
+
+    private static void maintainEffect(Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> owned,
+            ServerPlayer p, Holder<MobEffect> effect, int duration, int amplifier) {
+        Map<Holder<MobEffect>, MobEffectInstance> effects = owned.computeIfAbsent(p, ignored -> new HashMap<>());
+        MobEffectInstance current = p.getEffect(effect);
+        MobEffectInstance ours = effects.get(effect);
+        if (current == null) {
+            MobEffectInstance fresh = new MobEffectInstance(effect, duration, amplifier, true, false, true);
+            if (p.addEffect(fresh)) effects.put(effect, p.getEffect(effect));
+        } else if (current == ours && current.getAmplifier() == amplifier &&
+                   current.getDuration() <= duration && current.isAmbient() && !current.isVisible()) {
+            // Refresh before expiry, avoiding the gap caused by waiting for disappearance.
+            if (current.getDuration() <= duration / 2)
+                p.addEffect(new MobEffectInstance(effect, duration, amplifier, true, false, true));
+        } else {
+            effects.remove(effect);
+        }
+    }
+
+    static void applyGreySlowness(ServerPlayer player) {
+        maintainEffect(greyEffects, player, MobEffects.MOVEMENT_SLOWDOWN, 6, 0);
     }
 
     private static void applyDopamineEffects(ServerPlayer player, int dopamine) {
-        if (GreyWorld.inside(player) || player.isCreative() || player.isSpectator()) return;
-        if (dopamine >= 70) dopamineEffect(player, MobEffects.MOVEMENT_SPEED);
-        if (dopamine >= 85) dopamineEffect(player, MobEffects.DIG_SPEED);
-        if (dopamine >= 95) dopamineEffect(player, MobEffects.DAMAGE_BOOST);
-        if (dopamine <= 30) dopamineEffect(player, MobEffects.WEAKNESS);
-        if (dopamine <= 15) {
-            dopamineEffect(player, MobEffects.MOVEMENT_SLOWDOWN);
-            dopamineEffect(player, MobEffects.DIG_SLOWDOWN);
+        CompoundTag s = state(player);
+        boolean enabled = !s.getBoolean("freedom") && !GreyWorld.inside(player) && !player.isCreative() && !player.isSpectator();
+        int mask = !enabled ? 0 : (dopamine >= 70 ? 1 : 0) | (dopamine >= 85 ? 2 : 0) |
+            (dopamine >= 95 ? 4 : 0) | (dopamine < 9 ? 8 : 0) | (dopamine < 9 ? 16 : 0);
+        int newlyActive = mask & ~s.getInt("dopamineEffectNoticeMask");
+        if ((newlyActive & 1) != 0) player.sendSystemMessage(Component.literal("Дофамин: включена скорость."));
+        if ((newlyActive & 2) != 0) player.sendSystemMessage(Component.literal("Дофамин: включена поспешность."));
+        if ((newlyActive & 4) != 0) player.sendSystemMessage(Component.literal("Дофамин: включена сила."));
+        if ((newlyActive & 8) != 0) player.sendSystemMessage(Component.literal("Низкий дофамин: включена слабость."));
+        if ((newlyActive & 16) != 0) player.sendSystemMessage(Component.literal("Низкий дофамин: включены замедление и утомление."));
+        s.putInt("dopamineEffectNoticeMask", mask);
+        if ((mask & 1) != 0) maintainEffect(dopamineEffects, player, MobEffects.MOVEMENT_SPEED, 45, 0);
+        if ((mask & 2) != 0) maintainEffect(dopamineEffects, player, MobEffects.DIG_SPEED, 45, 0);
+        if ((mask & 4) != 0) maintainEffect(dopamineEffects, player, MobEffects.DAMAGE_BOOST, 45, 0);
+        if ((mask & 8) != 0) maintainEffect(dopamineEffects, player, MobEffects.WEAKNESS, 45, 0);
+        if ((mask & 16) != 0) {
+            maintainEffect(dopamineEffects, player, MobEffects.MOVEMENT_SLOWDOWN, 45, 0);
+            maintainEffect(dopamineEffects, player, MobEffects.DIG_SLOWDOWN, 45, 0);
         }
     }
 
@@ -592,15 +675,32 @@ public final class DFcraft {
         CompoundTag s = state(p);
         if (!GreyWorld.inside(p)) trackWalking(p, s);
         else walking.remove(p.getUUID());
+        int happiness = Math.clamp(s.getInt("sugarVisionSeconds"), 0, 300);
         ServerBossEvent bar = bars.get(p.getUUID());
-        if (bar != null) bar.setProgress(Math.clamp(s.getInt("dopamine") / 100f, 0f, 1f));
+        // Freedom still removes the dopamine bar permanently, but sugar may show
+        // its separate temporary happiness bar even for a freed player.
+        if (bar == null && (!s.getBoolean("freedom") || happiness > 0)) {
+            bar = new ServerBossEvent(Component.literal("Дофамин"), BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
+            bar.addPlayer(p);
+            bars.put(p.getUUID(), bar);
+        }
+        if (bar != null && s.getBoolean("freedom") && happiness == 0) {
+            bar.removeAllPlayers();
+            bars.remove(p.getUUID());
+        } else if (bar != null) {
+            bar.setName(Component.literal(happiness > 0 ? "Счастье" : "Дофамин"));
+            bar.setColor(happiness > 0 ? BossEvent.BossBarColor.YELLOW : BossEvent.BossBarColor.PURPLE);
+            bar.setProgress(happiness > 0 ? happiness / 300f : Math.clamp(s.getInt("dopamine") / 100f, 0f, 1f));
+        }
+        ServerBossEvent dependency = addictionBars.get(p.getUUID());
+        if (dependency != null) dependency.setProgress(Math.clamp(s.getInt("addiction") / 100f, 0f, 1f));
         int ticks = s.getInt("ticks") + 1;
         s.putInt("ticks", ticks);
         if (s.getString("session").equals("spotify") && !s.getBoolean("spotifyPaused") && s.getInt("lipstickLease") > 0 && !GreyWorld.inside(p) && !NazarArena.inside(p)) {
-            // Three-tick effects expire quickly on pause; never remove another source's effect.
-            if (!p.hasEffect(MobEffects.MOVEMENT_SPEED)) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 3, 1, true, false, true));
-            if (!p.hasEffect(MobEffects.DAMAGE_BOOST)) p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 3, 0, true, false, true));
-            if (!p.hasEffect(MobEffects.DAMAGE_RESISTANCE)) p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 3, 0, true, false, true));
+            // Refresh continuously while playing; the short remaining duration expires on pause.
+            maintainEffect(lipstickEffects, p, MobEffects.MOVEMENT_SPEED, 6, 1);
+            maintainEffect(lipstickEffects, p, MobEffects.DAMAGE_BOOST, 6, 0);
+            maintainEffect(lipstickEffects, p, MobEffects.DAMAGE_RESISTANCE, 6, 0);
             if (p.tickCount % 30 == 0 && p.onGround() && !p.isShiftKeyDown() && !p.isPassenger() && !p.isInWater() && !p.isInLava() && !p.getAbilities().flying && p.level().isEmptyBlock(p.blockPosition().above(2))) {
                 var motion = p.getDeltaMovement();
                 p.setDeltaMovement(motion.x, 0.42, motion.z);
@@ -612,6 +712,38 @@ public final class DFcraft {
         applyDopamineEffects(p, s.getInt("dopamine"));
         for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "chatCooldown", "octopusChatCooldown", "lipstickLease", "lipstickCooldown"})
             if (s.getInt(timer) > 0) s.putInt(timer, s.getInt(timer) - 1);
+        if (!s.getBoolean("freedom") && !s.getBoolean("diBargain") && !GreyWorld.inside(p) &&
+            !NazarArena.inside(p) && hasPhone(p) && s.getInt("addiction") >= 25 && !s.getBoolean("storyAddictionNotice")) {
+            s.putBoolean("storyAddictionNotice", true);
+            storyOctopus(p, "Обычные впечатления начинают надоедать? Мы всегда рядом, когда захочется чего-то нового.");
+        }
+        if (s.getBoolean("diBargain") && !GreyWorld.inside(p) && !NazarArena.inside(p)) {
+            int timer = s.getInt("octopusMessageTimer");
+            if (timer <= 0 && hasPhone(p)) {
+                String[] messages = {
+                    "Мы знаем, что мир поблек. В нашем магазине есть то, что вернёт ему краски.",
+                    "Наш особый сахар уже ждёт вас. Закажите его в переписке с нами.",
+                    "Немного цвета никогда не помешает. Загляните в наш магазин."
+                };
+                String text = messages[Math.floorMod(s.getInt("octopusMessageIndex"), messages.length)];
+                s.putInt("octopusMessageIndex", s.getInt("octopusMessageIndex") + 1);
+                storyOctopus(p, text);
+                s.putInt("octopusMessageTimer", 300);
+            } else if (timer > 0) s.putInt("octopusMessageTimer", timer - 1);
+        }
+        if (s.getBoolean("freedom") && !s.getBoolean("storyEpilogueDone") && !GreyWorld.inside(p) && !NazarArena.inside(p)) {
+            int elapsed = s.getInt("storyEpilogueSeconds") + 1;
+            s.putInt("storyEpilogueSeconds", elapsed);
+            if (elapsed >= 60) {
+                s.putBoolean("storyEpilogueDone", true);
+                p.sendSystemMessage(Component.literal("Прошла минута. Ветер, шаги, обычные звуки мира — и больше никакой шкалы, за которой нужно следить."));
+                p.sendSystemMessage(Component.literal("Свобода? Возможно, это только начало."));
+                p.playNotifySound(SoundEvents.PLAYER_LEVELUP, SoundSource.AMBIENT, .3f, 1.2f);
+            }
+        }
+        if (s.getBoolean("storyNazarVictory") && p.level().dimension().equals(Level.OVERWORLD) && ticks % 200 == 0)
+            weatherNearbyFlyers(p);
+        if (s.getInt("sugarVisionSeconds") > 0) s.putInt("sugarVisionSeconds", s.getInt("sugarVisionSeconds") - 1);
         deliverOrder(p, s);
         advanceSession(p, s);
         int naturalWindow = s.getInt("naturalWindow") + 1;
@@ -620,16 +752,44 @@ public final class DFcraft {
         int seconds = s.getInt("seconds") + 1;
         if (seconds >= 30) seconds = 0;
         s.putInt("seconds", seconds);
-        int addiction = s.getInt("addiction");
         if (GreyWorld.inside(p)) { PhoneNetwork.sync(p); return; }
-        int loss = seconds % 3 == 0 ? 1 : 0;
-        // Without the phone the charge still falls; normal play can replenish it.
-        if (!hasPhone(p) && seconds % 30 == 0) loss++;
-        if (addiction >= 70 && seconds % 15 == 0) loss++;
-        else if (addiction >= 40 && addiction < 70 && seconds == 0) loss++;
-        s.putInt("dopamine", Math.max(0, s.getInt("dopamine") - loss));
+        boolean spotifyPlaying = s.getString("session").equals("spotify") &&
+            !s.getBoolean("spotifyPaused") && s.getInt("spotifyLease") > 0 && !NazarArena.inside(p);
+        if (s.getBoolean("freedom")) {
+            s.putInt("dopamine", 60);
+            s.putInt("addiction", 0);
+        } else if (!spotifyPlaying) {
+            // 12 seconds per point at zero addiction, 3 seconds at full addiction.
+            // The bargain fixes the rate at 12 seconds per point (20 minutes total).
+            int addiction = Math.clamp(s.getInt("addiction"), 0, 100);
+            int interval = s.getBoolean("diBargain") ? 12 : 12 - 9 * addiction / 100;
+            int elapsed = s.getInt("dopamineDrainSeconds") + 1;
+            if (elapsed >= interval) {
+                s.putInt("dopamine", Math.max(0, s.getInt("dopamine") - 1));
+                elapsed = 0;
+            }
+            s.putInt("dopamineDrainSeconds", elapsed);
+        }
+        if (!s.getBoolean("freedom")) {
+            int dopamine = s.getInt("dopamine");
+            int band = dopamine < 9 ? 2 : dopamine <= 25 ? 1 : 0;
+            int previousBand = s.getInt("dopamineWarningBand");
+            if (band > previousBand) p.sendSystemMessage(Component.literal(band == 2
+                ? "Дофамин критически низкий: " + dopamine + "%!"
+                : "Дофамина осталось мало: " + dopamine + "%."));
+            s.putInt("dopamineWarningBand", band);
+        }
         PhoneNetwork.sync(p);
         if (ticks >= 1200) s.putInt("ticks", 0);
+    }
+
+    private static void weatherNearbyFlyers(ServerPlayer p) {
+        var level = (net.minecraft.server.level.ServerLevel)p.level();
+        var center = p.blockPosition();
+        for (var pos : net.minecraft.core.BlockPos.betweenClosed(center.offset(-10, -2, -10), center.offset(10, 2, 10))) {
+            if (level.hasChunkAt(pos) && Math.floorMod(pos.hashCode(), 8) == 0 && level.getBlockState(pos).is(FLYER.get()))
+                level.setBlockAndUpdate(pos, DAMAGED_FLYER.get().defaultBlockState());
+        }
     }
 
     private static int sugarPrice(int type) {
@@ -659,8 +819,15 @@ public final class DFcraft {
         p.getInventory().setChanged();
         s.putInt("order", type);
         s.putInt("deliveryTimer", 30);
-        message(p, "Заказ принят. Доставка через 30 секунд игры.");
-        octopusLine(s, "OCTOPUS: Заказ принят. Доставим через 30 секунд игры.");
+        message(p, s.getBoolean("diBargain") ? "Заказ принят. Скоро сообщим координаты." : "Заказ принят. Доставка через 30 секунд игры.");
+        octopusLine(s, s.getBoolean("diBargain") ? "OCTOPUS: Подготовим тайник и пришлём координаты через 30 секунд." : "OCTOPUS: Заказ принят. Доставим через 30 секунд игры.");
+        int purchases = s.getInt("octopusPurchases") + 1;
+        s.putInt("octopusPurchases", purchases);
+        String reply = purchases == 1 ? "Спасибо за доверие. Надеемся, тебе станет легче." :
+            purchases == 2 ? "С возвращением. Мы уже знаем, что тебе нравится." :
+            purchases == 3 ? "Кажется, без нас стало сложнее? Не волнуйся, мы всегда рядом." :
+            "OCTOPUS помнит каждый заказ. Мы знаем, что ты вернёшься.";
+        storyOctopus(p, reply);
     }
 
     private static void deliverOrder(ServerPlayer p, CompoundTag s) {
@@ -675,6 +842,40 @@ public final class DFcraft {
             default -> null;
         };
         if (item == null) return;
+        if (s.getBoolean("diBargain")) {
+            if (GreyWorld.inside(p) || NazarArena.inside(p)) return;
+            var level = (net.minecraft.server.level.ServerLevel)p.level();
+            for (int attempt = 0; attempt < 80; attempt++) {
+                double angle = p.getRandom().nextDouble() * Math.PI * 2;
+                double radius = 12 + p.getRandom().nextDouble() * 12;
+                int x = (int)Math.floor(p.getX() + Math.cos(angle) * radius);
+                int z = (int)Math.floor(p.getZ() + Math.sin(angle) * radius);
+                for (int offset = 0; offset <= 16; offset++) {
+                    int dy = offset == 0 ? 0 : (offset % 2 == 1 ? (offset + 1) / 2 : -offset / 2);
+                    var pos = new net.minecraft.core.BlockPos(x, p.blockPosition().getY() + dy, z);
+                    if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) ||
+                        !level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above()) ||
+                        !level.getBlockState(pos.below()).isSolidRender(level, pos.below())) continue;
+                    var parcel = new net.minecraft.world.entity.item.ItemEntity(level, x + .5, pos.getY() + .15, z + .5, new ItemStack(item));
+                    parcel.setGlowingTag(true);
+                    parcel.setInvulnerable(true);
+                    parcel.setUnlimitedLifetime();
+                    parcel.setTarget(p.getUUID());
+                    if (!level.addFreshEntity(parcel)) continue;
+                    s.putInt("order", 0);
+                    String location = x + ", " + pos.getY() + ", " + z;
+                    String note = "OCTOPUS: Заказ оставлен неподалёку: " + location + " (" + level.dimension().location() + "). Ищите подсвеченный сахар.";
+                    message(p, "Заказ на координатах: " + location);
+                    octopusLine(s, note);
+                    p.sendSystemMessage(Component.literal(note));
+                    p.playNotifySound(SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, .3f, 1.2f);
+                    return;
+                }
+            }
+            // Keep the paid order and retry when the player reaches suitable loaded terrain.
+            s.putInt("deliveryTimer", 10);
+            return;
+        }
         if (p.getInventory().add(new ItemStack(item))) {
             s.putInt("order", 0);
             message(p, "OCTOPUS доставил ваш заказ.");
@@ -709,15 +910,20 @@ public final class DFcraft {
             }
             s.putInt("sugarConfirmTimer", 0);
             s.putInt("sugarConfirmKind", 0);
-            s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + dopamine));
-            s.putInt("addiction", Math.min(100, s.getInt("addiction") + addiction));
+            if (!s.getBoolean("freedom")) s.putInt("dopamine", Math.min(100, s.getInt("dopamine") + dopamine));
+            addAddiction(s, addiction);
             s.putInt("sugarCooldown", 90);
             s.putInt("sugarRecovery", 300);
+            s.putInt("sugarVisionSeconds", 300);
+            p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 6000, 0));
+            p.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 6000, 0));
+            p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 6000, 0));
+            PhoneNetwork.sync(p);
             if (kind == 0) p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600, 0));
             if (kind == 1) p.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, 600, 0));
             if (kind == 2) p.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 400, 0));
             if (!p.getAbilities().instabuild) stack.shrink(1);
-            message(p, "Сильный заряд. Восстановление теперь замедлено.");
+            message(p, "Счастье заполнено: краски и эффекты на 5 минут. Восстановление замедлено.");
             return InteractionResultHolder.consume(stack);
         }
     }

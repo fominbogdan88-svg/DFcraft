@@ -16,7 +16,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 import java.util.Iterator;
 
-/** Best-effort server guard for vanilla player inventory slots while the phone is growing. */
+/** Guards a growing phone and preserves one phone from death drops. */
 public final class PhoneLock {
     private static boolean locked(ItemStack stack) { return PhoneGrowth.stage(stack) > 0; }
 
@@ -125,7 +125,7 @@ public final class PhoneLock {
         Iterator<ItemEntity> iterator = event.getDrops().iterator();
         while (iterator.hasNext()) {
             ItemStack stack = iterator.next().getItem();
-            if (!locked(stack)) continue;
+            if (!stack.is(DFcraft.PHONE.get())) continue;
             s.put("lockedPhoneRecovery", stack.save(p.registryAccess()));
             iterator.remove();
             break;

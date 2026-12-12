@@ -42,7 +42,7 @@ public final class TrialScreen extends Screen {
         return Component.literal((selected[i] ? "[x] " : "[ ] ") + (i + 1) + ") " + options[i]);
     }
     @Override public void render(GuiGraphics g, int mx, int my, float partial) {
-        renderBackground(g, mx, my, partial);
+        g.fill(0, 0, width, height, 0x40000000);
         int x = width / 2 - 170, y = height / 2 - 105;
         g.fill(x, y, x + 340, y + 210, 0xee171a26);
         g.drawCenteredString(font, title, width / 2, y + 7, 0xffb8e8e6);
@@ -50,5 +50,8 @@ public final class TrialScreen extends Screen {
         if (!feedback.isEmpty()) g.drawCenteredString(font, feedback, width / 2, y + 174, 0xffff7777);
         super.render(g, mx, my, partial);
     }
+    // Screen.render may invoke this again just before it draws widgets.
+    // Never let the default screen blur post-process the already drawn UI.
+    @Override public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partial) { }
     @Override public boolean isPauseScreen() { return false; }
 }

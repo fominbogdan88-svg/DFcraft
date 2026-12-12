@@ -79,7 +79,6 @@ public final class PhoneScreen extends Screen {
             button("Плюшки", x+103,y+82,87, () -> go("perks"));
             button("Spotify", x+10,y+107,87, () -> { spotifyMissing = false; go("spotify"); });
             button("OCTOPUS", x+103,y+107,87, () -> { send("octopus"); go("octopus"); });
-            button("Встреча с Назаром", x+10,y+132,180, () -> go("nazar"));
             var player = Minecraft.getInstance().player;
             if (player != null && player.getGameProfile().getName().equals("wendis") &&
                 player.getUUID().toString().equals("ff3ada44-d065-39ef-b22b-bff5504b91e8"))
@@ -166,7 +165,8 @@ public final class PhoneScreen extends Screen {
         }
     }
     @Override public void render(GuiGraphics g, int mx, int my, float partial) {
-        renderBackground(g,mx,my,partial);
+        // Screen.renderBackground applies Minecraft's blur; keep the world visible instead.
+        g.fill(0, 0, width, height, 0x40000000);
         int x=width/2-100, y=height/2-100;
         // Layered handset, illuminated edge, and a compact status bar.
         g.fill(x-5,y-5,x+205,y+201,0x66000000);
@@ -177,7 +177,7 @@ public final class PhoneScreen extends Screen {
         g.fill(x+72,y+3,x+128,y+7,0xff090d1a);
         var state = PhoneClientState.get();
         g.drawString(font,"DF",x+9,y+10,0xff69edec,false);
-        g.drawString(font,state.dopamine()+"%",x+164,y+10,0xff8fffd3,false);
+        if (state.dopamine() >= 0) g.drawString(font,state.dopamine()+"%",x+164,y+10,0xff8fffd3,false);
         g.drawCenteredString(font, Component.literal(page.equals("home") ? "DF PHONE" : pageTitle()).withStyle(ChatFormatting.BOLD),x+100,y+10,0xffa9fff2);
         g.fill(x+10,y+24,x+190,y+25,0xff6954a8);
         if (page.equals("home")) {
@@ -203,8 +203,8 @@ public final class PhoneScreen extends Screen {
         } else {
             String info = switch (page) {
                 case "nazar" -> "Начните встречу или введите ник пригласившего.";
-                case "spotify" -> spotifyMissing ? "Треков нет. Добавьте OGG через ресурспак." :
-                    state.session().equals("spotify") ? (SpotifyPlayer.paused() ? "Музыка на паузе." : "Музыка играет. Зависимость растёт.") : "Музыка из вашего ресурспака.";
+                case "spotify" -> spotifyMissing ? "Треки не найдены." :
+                    state.session().equals("spotify") ? (SpotifyPlayer.paused() ? "Музыка на паузе." : "Музыка играет. Зависимость растёт.") : "Случайные треки.";
                 case "adult" -> "Продолжить? Контент не показывается.";
                 case "perks" -> "От 85: выберите до двух предметов.";
                 case "dota" -> state.session().equals("dota") ? "Раунд " + Math.min(3,state.dotaStep()+1) + "/3 · " + state.timer() + " с" : "Матч не запущен.";
@@ -228,5 +228,8 @@ public final class PhoneScreen extends Screen {
         case "admin" -> "Управление"; case "nazar" -> "Назар"; case "perks" -> "Плюшки"; case "octopus", "shop", "order" -> "OCTOPUS"; default -> "Приложение";
     }; }
     @Override public void onClose() { send("cancel"); super.onClose(); }
+    // Screen.render may invoke this again just before it draws widgets.
+    // Never let the default screen blur post-process the already drawn UI.
+    @Override public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partial) { }
     @Override public boolean isPauseScreen() { return false; }
 }

@@ -1,0 +1,14 @@
+{
+  "display": {
+    "icon": { "id": "minecraft:iron_door" },
+    "title": { "text": "Свобода?" },
+    "description": { "text": "Решите три задания и выберитесь из дофаминовой ямы." },
+    "background": "minecraft:textures/gui/advancements/backgrounds/stone.png",
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": { "freed": { "trigger": "minecraft:impossible" } },
+  "requirements": [["freed"]]
+}

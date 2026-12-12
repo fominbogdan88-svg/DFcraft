@@ -21,7 +21,7 @@ public final class GreyWorldEffect {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final ResourceLocation GREY = ResourceLocation.fromNamespaceAndPath("dfcraft", "shaders/post/grey_world.json");
     private static final ResourceLocation COLOR = ResourceLocation.fromNamespaceAndPath("dfcraft", "shaders/post/color_world.json");
-    private static final ResourceLocation DIMENSION = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_world");
+    private static final ResourceLocation DIMENSION = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_pit");
     private static PostChain chain;
     private static ResourceLocation loaded;
     private static ResourceLocation failed;
@@ -51,8 +51,12 @@ public final class GreyWorldEffect {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) { close(); failed = null; return; }
         boolean grey = mc.level.dimension().location().equals(DIMENSION);
-        ResourceLocation desired = grey && ClientConfig.GREY_ENABLED.get() && ClientConfig.GREY_INTENSITY.get() > 0 ? GREY :
-            !grey && ClientConfig.COLOR_ENABLED.get() && PhoneClientState.get().dopamine() >= 85 ? COLOR : null;
+        int dopamine = PhoneClientState.get().dopamine();
+        boolean bargain = PhoneClientState.get().diBargain();
+        boolean sugar = PhoneClientState.get().sugarVision() && !grey;
+        boolean low = !grey && (bargain || (dopamine >= 0 && dopamine < 75));
+        ResourceLocation desired = sugar ? COLOR : (bargain || ((grey || low) && ClientConfig.GREY_ENABLED.get() && ClientConfig.GREY_INTENSITY.get() > 0)) ? GREY :
+            !grey && ClientConfig.COLOR_ENABLED.get() && dopamine > 75 ? COLOR : null;
         if (desired == null) { close(); failed = null; return; }
         if (!desired.equals(loaded)) {
             close();
@@ -70,7 +74,7 @@ public final class GreyWorldEffect {
         int w = mc.getMainRenderTarget().width, h = mc.getMainRenderTarget().height;
         try {
             if (w != width || h != height) { chain.resize(w, h); width = w; height = h; }
-            float target = grey ? ClientConfig.GREY_INTENSITY.get().floatValue() : 1f;
+            float target = sugar ? 1f : bargain ? 1f : (grey || low) ? ClientConfig.GREY_INTENSITY.get().floatValue() : 1f;
             amount = Math.min(target, amount + 0.025f);
             chain.setUniform("Intensity", amount);
             chain.process(event.getPartialTick());

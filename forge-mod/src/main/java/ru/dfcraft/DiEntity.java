@@ -25,18 +25,25 @@ public final class DiEntity extends PathfinderMob {
     void configure(ServerPlayer player, int stage) {
         watchedPlayer = player.getUUID();
         approaching = stage >= 2;
-        lifetime = stage == 0 ? 40 : stage == 1 ? 60 : 80;
+        lifetime = stage == 0 ? 100 : stage == 1 ? 80 : 60;
         setNoAi(!approaching);
     }
 
-    @Override public boolean hurt(DamageSource source, float amount) { return false; }
+    @Override public boolean hurt(DamageSource source, float amount) {
+        if (amount > 0 && source.getEntity() instanceof ServerPlayer player &&
+            player.getUUID().equals(watchedPlayer) && GreyWorld.inside(player) && GreyWorld.strikeDi(player)) {
+            discard();
+            return true;
+        }
+        return false;
+    }
 
     @Override public void tick() {
         super.tick();
         if (!(level() instanceof ServerLevel server)) return;
         if (tickCount >= lifetime) { discard(); return; }
         // Do not push, trap, or damage players: vanish when anyone gets too close.
-        for (ServerPlayer player : server.players()) {
+        if (!level().dimension().equals(GreyWorld.DIMENSION)) for (ServerPlayer player : server.players()) {
             if (!player.isSpectator() && player.isAlive() && distanceToSqr(player) < 9.0) {
                 player.playNotifySound(SoundEvents.ENDERMAN_TELEPORT, SoundSource.AMBIENT, 0.35f, 0.65f);
                 discard();

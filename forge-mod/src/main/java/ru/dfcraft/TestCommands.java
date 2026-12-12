@@ -37,6 +37,27 @@ public final class TestCommands {
         source.sendSuccess(() -> Component.literal("Таймеры сброшены: " + player.getGameProfile().getName()), false);
         return 1;
     }
+    private static int recoverPhone(CommandSourceStack source, ServerPlayer player) {
+        var s = DFcraft.state(player);
+        if (s.contains("lockedPhoneRecovery")) {
+            source.sendFailure(Component.literal("Телефон уже ожидает возврата. Освободите ячейку инвентаря."));
+            return 0;
+        }
+        boolean hasPhone = player.getInventory().items.stream().anyMatch(stack -> stack.is(DFcraft.PHONE.get())) ||
+            player.getOffhandItem().is(DFcraft.PHONE.get()) || player.containerMenu.getCarried().is(DFcraft.PHONE.get());
+        if (hasPhone) {
+            source.sendFailure(Component.literal("Телефон уже находится у вас."));
+            return 0;
+        }
+        if (!player.getInventory().add(new net.minecraft.world.item.ItemStack(DFcraft.PHONE.get()))) {
+            source.sendFailure(Component.literal("Освободите ячейку инвентаря для телефона."));
+            return 0;
+        }
+        s.putBoolean("receivedPhone", true);
+        source.sendSuccess(() -> Component.literal("Телефон восстановлен."), false);
+        return 1;
+    }
+
     @SubscribeEvent public void register(RegisterCommandsEvent event) {
         var root = Commands.literal("dfcraft_admin").requires(OwnerAccess::allowed);
         for (String key : new String[]{"dopamine", "addiction", "views"}) {
@@ -51,6 +72,7 @@ public final class TestCommands {
             }
             root.then(property);
         }
+        root.then(Commands.literal("phone").executes(c -> recoverPhone(c.getSource(), c.getSource().getPlayerOrException())));
         root.then(Commands.literal("status")
             .executes(c -> status(c.getSource(), c.getSource().getPlayerOrException()))
             .then(Commands.argument("player", EntityArgument.player()).executes(c -> status(c.getSource(), EntityArgument.getPlayer(c, "player")))));

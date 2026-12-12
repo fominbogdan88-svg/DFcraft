@@ -1,0 +1,22 @@
+{
+  "type": "dfcraft:grey_world",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "minecraft:the_void",
+      "layers": [
+        {
+          "height": 128,
+          "block": "minecraft:air"
+        },
+        {
+          "height": 1,
+          "block": "minecraft:gray_concrete"
+        }
+      ],
+      "lakes": false,
+      "features": false,
+      "structure_overrides": []
+    }
+  }
+}
