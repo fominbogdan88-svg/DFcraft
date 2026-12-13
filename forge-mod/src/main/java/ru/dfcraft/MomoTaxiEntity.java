@@ -80,7 +80,6 @@ public final class MomoTaxiEntity extends PathfinderMob {
 
     @Override public boolean hurt(DamageSource source, float amount) { return false; }
     @Override public boolean isPushable() { return false; }
-    @Override public double getPassengersRidingOffset() { return 1.25; }
 
     /** While in its elytra departure animation the server drives the taxi independently of ground navigation. */
     @Override public void travel(Vec3 input) {

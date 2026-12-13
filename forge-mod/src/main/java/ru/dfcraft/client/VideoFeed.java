@@ -23,7 +23,6 @@ import javax.sound.sampled.DataLine;
 import javax.sound.sampled.SourceDataLine;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -145,7 +144,6 @@ public final class VideoFeed {
 
         private DynamicTexture texture;
         private NativeImage textureImage;
-        private ByteBuffer textureBuffer;
         private long uploadedSequence = -1;
         private int overlayX, overlayY, overlayWidth, overlayHeight;
         private int closeX, closeY, skipX, skipY;
@@ -821,17 +819,26 @@ public final class VideoFeed {
                         textureImage = new NativeImage(NativeImage.Format.RGBA, FRAME_WIDTH, FRAME_HEIGHT, false);
                         texture = new DynamicTexture(textureImage);
                         mc.getTextureManager().register(textureId, texture);
-                        textureBuffer = ByteBuffer.allocateDirect(FRAME_BYTES);
                     }
-                    textureBuffer.clear();
-                    textureBuffer.put(frame);
-                    textureBuffer.flip();
-                    textureImage.copyFrom(textureBuffer);
+                    copyRgbaFrame(frame, textureImage);
                     texture.upload();
                     uploadedSequence = sequence;
                 }
             } catch (RuntimeException exception) {
                 status = "Не удалось обновить текстуру видео";
+            }
+        }
+
+        private static void copyRgbaFrame(byte[] frame, NativeImage image) {
+            int offset = 0;
+            for (int y = 0; y < FRAME_HEIGHT; y++) {
+                for (int x = 0; x < FRAME_WIDTH; x++) {
+                    int red = frame[offset++] & 0xff;
+                    int green = frame[offset++] & 0xff;
+                    int blue = frame[offset++] & 0xff;
+                    int alpha = frame[offset++] & 0xff;
+                    image.setPixelRGBA(x, y, alpha << 24 | blue << 16 | green << 8 | red);
+                }
             }
         }
 
