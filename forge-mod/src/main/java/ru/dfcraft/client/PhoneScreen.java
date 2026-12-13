@@ -21,7 +21,7 @@ public final class PhoneScreen extends Screen {
     private EditBox input;
     private EditBox taxiXField, taxiZField;
     private boolean taxiActiveVisible;
-    private boolean spotifyMissing, lipstickMissing;
+    private boolean spotifyMissing;
     private Button spotifyToggle;
     private boolean statusDismissVisible;
     private boolean stopSpotifyVisible;
@@ -112,7 +112,7 @@ public final class PhoneScreen extends Screen {
             button("18+", x+103,y+57,87, () -> { send("adult"); go("adult"); });
             button("Dota", x+10,y+82,87, () -> { send("dota"); go("dota"); });
             button("Плюшки", x+103,y+82,87, () -> go("perks"));
-            button("Spotify", x+10,y+107,87, () -> { spotifyMissing = false; lipstickMissing = false; go("spotify"); });
+            button("Spotify", x+10,y+107,87, () -> { spotifyMissing = false; go("spotify"); });
             button("OCTOPUS", x+103,y+107,87, () -> { send("octopus"); go("octopus"); });
             if (stopSpotifyVisible)
                 button("Стоп", x+10,y+132,180, () -> send("spotify_stop"));
@@ -138,12 +138,7 @@ public final class PhoneScreen extends Screen {
                 case "spotify" -> {
                     spotifyToggle = button("Включить",x+10,y+55,180, () -> {
                         spotifyMissing = !SpotifyPlayer.available();
-                        lipstickMissing = false;
                         if (!spotifyMissing) SpotifyPlayer.toggle();
-                    });
-                    button("LIPSTICK",x+10,y+80,180, () -> {
-                        lipstickMissing = !SpotifyPlayer.lipstickAvailable();
-                        if (!lipstickMissing) SpotifyPlayer.playLipstickNow();
                     });
                     button("Стоп",x+10,y+105,180, () -> send("spotify_stop"));
                 }
@@ -275,7 +270,8 @@ public final class PhoneScreen extends Screen {
         g.fill(x+72,y+3,x+128,y+7,0xff090d1a);
         var state = PhoneClientState.get();
         g.drawString(font,"DF",x+9,y+10,0xff69edec,false);
-        if (state.dopamine() >= 0) g.drawString(font,state.dopamine()+"%",x+164,y+10,0xff8fffd3,false);
+        if (state.dopamine() >= 0) g.drawString(font,
+            (state.sugarVision() ? "Счастье " : "") + state.dopamine() + "%", x+130, y+10, 0xff8fffd3, false);
         g.drawCenteredString(font, Component.literal(page.equals("home") ? "DF PHONE" : pageTitle()).withStyle(ChatFormatting.BOLD),x+100,y+10,0xffa9fff2);
         g.fill(x+10,y+24,x+190,y+25,0xff6954a8);
         if (page.equals("home")) {
@@ -309,13 +305,13 @@ public final class PhoneScreen extends Screen {
                 g.drawString(font,"Подождите немного",x+11,y+129,0xffffcbdd,false);
         } else {
             String info = switch (page) {
-                case "spotify" -> spotifyMissing ? "Треки не найдены." : lipstickMissing ? "LIPSTICK не найден." :
-                    state.spotifyActive() ? (SpotifyPlayer.paused() ? "Музыка на паузе." : "Музыка играет. Зависимость растёт.") : "Случайные треки.";
+                case "spotify" -> spotifyMissing ? "Треки не найдены." :
+                    state.spotifyActive() ? (SpotifyPlayer.paused() ? "Музыка на паузе." : "Музыка играет. LIPSTICK иногда появляется среди случайных треков.") : "Случайные треки.";
                 case "adult" -> "Продолжить? Контент не показывается.";
                 case "perks" -> "От 85: выберите до двух предметов.";
                 case "taxi" -> state.taxiActive()
-                    ? "Момо такси в пути к X=" + state.taxiX() + ", Z=" + state.taxiZ() + ". Можно выйти на ходу: отмените поездку."
-                    : "X/Z — абсолютные координаты. Высоту такси выберет само; столбец должен быть безопасным. Предел — 256 блоков.";
+                    ? "Момо такси бесплатно в пути к X=" + state.taxiX() + ", Z=" + state.taxiZ() + ". Можно выйти на ходу: отмените поездку."
+                    : "X/Z — абсолютные координаты. Поездка бесплатна и не ограничена расстоянием; высоту безопасной высадки такси выберет само.";
                 case "dota" -> state.session().equals("dota") ? (state.dotaCompleted() ? "ОГРМАГ выбран · " + state.timer() + " с" : "Выберите героя · " + state.timer() + " с") : "Пик не запущен.";
                 case "app" -> state.adultActive() ? "Осталось: " + state.adultTimer() + " с" : "Приложение завершено.";
                 default -> "";

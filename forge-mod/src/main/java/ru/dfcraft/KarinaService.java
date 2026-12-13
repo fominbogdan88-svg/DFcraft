@@ -42,8 +42,8 @@ public final class KarinaService {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void death(LivingDeathEvent event) {
-        if (!(event.getEntity() instanceof KarinaEntity) ||
-            !(event.getEntity().level() instanceof ServerLevel level)) return;
+        if (!(event.getEntity() instanceof KarinaEntity karina) || karina instanceof MomoEntity ||
+            !(karina.level() instanceof ServerLevel level)) return;
         KarinaData.of(level.getServer()).markDead();
     }
 

@@ -16,6 +16,8 @@ public final class NutritionHud {
         var state = PhoneClientState.get();
         int width = mc.getWindow().getGuiScaledWidth();
         int height = mc.getWindow().getGuiScaledHeight();
+        if (state.proteinGrams() >= NutritionSystem.HIGH_PROTEIN_GRAMS)
+            drawHighProteinWarning(graphics, mc, width, height);
         int y = height - 69;
         int healthX = width / 2 - 91;
         int foodX = width / 2 + 10;
@@ -25,6 +27,21 @@ public final class NutritionHud {
         drawMeter(graphics, mc, foodX, y,
             Component.translatable("hud.dfcraft.protein", state.proteinGrams()).getString(),
             state.proteinGrams() / (float)NutritionSystem.MAX_PROTEIN_GRAMS, 0xffffbd58);
+    }
+
+    private static void drawHighProteinWarning(GuiGraphics graphics, Minecraft mc, int width, int height) {
+        boolean bright = (mc.player.tickCount / 6 & 1) == 0;
+        graphics.fill(0, 0, width, height, bright ? 0x55b8001c : 0x32950016);
+        var pose = graphics.pose();
+        pose.pushPose();
+        pose.translate(width / 2.0, height / 2.0 - 22.0, 0.0);
+        pose.scale(1.8f, 1.8f, 1.0f);
+        graphics.drawCenteredString(mc.font, Component.literal("ВЫСОКИЙ УРОВЕНЬ БЕЛКА"), 0, 0,
+            bright ? 0xffffffff : 0xffffc7d0);
+        pose.popPose();
+        graphics.drawCenteredString(mc.font,
+            Component.literal("Подойдите к спутнице, посадите её палкой и нажмите G."),
+            width / 2, height / 2 + 16, 0xffffffff);
     }
 
     private static void drawMeter(GuiGraphics graphics, Minecraft mc, int x, int y,

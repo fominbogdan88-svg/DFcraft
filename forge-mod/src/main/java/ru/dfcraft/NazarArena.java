@@ -15,6 +15,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -34,7 +35,7 @@ public final class NazarArena {
     static final int REQUIRED_ADDICTION = 90;
     private static final ResourceKey<Level> DIMENSION = ResourceKey.create(Registries.DIMENSION,
         ResourceLocation.fromNamespaceAndPath("dfcraft", "nazar_arena"));
-    static boolean inside(ServerPlayer p) { return p.level().dimension().equals(DIMENSION); }
+    static boolean inside(Player p) { return p.level().dimension().equals(DIMENSION); }
     private static int ox(UUID id) { return ((int)(id.getMostSignificantBits() & 0x3ffffL) - 131072) * 64; }
     private static int oz(UUID id) { return ((int)(id.getLeastSignificantBits() & 0x3ffffL) - 131072) * 64; }
     private static BlockPos pos(UUID host, int x, int y, int z) { return new BlockPos(ox(host)+x, y, oz(host)+z); }
@@ -89,15 +90,16 @@ public final class NazarArena {
         say(p, "Вы в офисе OCTOPUS. Во второй фазе отключите три экрана, в третьей — центральный.");
         return true;
     }
-    static int start(ServerPlayer p) { return start(p, false); }
+    static int start(ServerPlayer p) { return start(p, false, false); }
+    static int startFromMamo(ServerPlayer p) { return start(p, false, true); }
 
-    private static int start(ServerPlayer p, boolean automatic) {
+    private static int start(ServerPlayer p, boolean automatic, boolean forcedByMamo) {
         CompoundTag s = DFcraft.state(p);
-        if (s.getInt("addiction") < REQUIRED_ADDICTION) {
+        if (!forcedByMamo && s.getInt("addiction") < REQUIRED_ADDICTION) {
             if (!automatic) say(p, "Для встречи нужна зависимость не ниже " + REQUIRED_ADDICTION + "%.");
             return 0;
         }
-        if (!automatic && !s.getBoolean("nazarAutoEncountered")) {
+        if (!forcedByMamo && !automatic && !s.getBoolean("nazarAutoEncountered")) {
             say(p, "Первая встреча начнётся автоматически после минуты в обычном мире.");
             return 0;
         }
@@ -121,6 +123,7 @@ public final class NazarArena {
         if (!rememberAndMove(p,arena,host,n.getUUID())) { n.discard(); say(p, "Не удалось телепортироваться в офис."); return 0; }
         s.putBoolean("nazarAutoEncountered", true);
         s.putInt("nazarAutoSeconds", 0);
+        if (forcedByMamo) s.putBoolean("nazarFromMamo", true);
         PhoneNetwork.sync(p);
         for (ServerPlayer other : p.getServer().getPlayerList().getPlayers()) {
             if (other == p) continue;
@@ -163,6 +166,23 @@ public final class NazarArena {
         if (target == null || safe == null || !p.teleportTo(target, safe.getX() + .5, safe.getY(), safe.getZ() + .5,
                 Set.of(), s.getFloat("nazarReturnYaw"), s.getFloat("nazarReturnPitch"))) return false;
         s.putBoolean("nazarActive",false);
+        if (victory && s.hasUUID("nazarBoss") &&
+            (!s.hasUUID("nazarXpRewardedBoss") || !s.getUUID("nazarXpRewardedBoss").equals(s.getUUID("nazarBoss")))) {
+            s.putUUID("nazarXpRewardedBoss", s.getUUID("nazarBoss"));
+            if (p.level() instanceof ServerLevel returnLevel)
+                net.minecraft.world.entity.ExperienceOrb.award(returnLevel, p.position(), 500);
+            say(p, "Награда за победу над Батёком: 500 очков опыта.");
+        }
+        if (victory && s.getBoolean("nazarFromMamo")) {
+            s.putBoolean("nazarFromMamo", false);
+            s.putBoolean("mamoArcComplete", true);
+            say(p, "История Мамо завершена. Больше она не будет лишать вас вещей.");
+        } else if (!victory && s.getBoolean("nazarFromMamo")) {
+            s.putBoolean("nazarFromMamo", false);
+            s.putBoolean("mamoBossTriggered", false);
+            s.putInt("mamoBossRetrySeconds", 120);
+            say(p, "Мамо: бой окончен. Подготовьтесь и попробуйте снова через две минуты.");
+        }
         if (victory && !s.getBoolean("nazarBadgeGranted")) {
             s.putBoolean("nazarBadgeGranted",true);
             var badge = DFcraft.NAZAR_BADGE.get().getDefaultInstance();
@@ -173,6 +193,7 @@ public final class NazarArena {
                 DFcraft.storyOctopus(p, "Батёк ошибался. Мы не хотим тебя удерживать. Мы просто знаем, что тебе ещё понадобится помощь.");
             }
         } else if (!victory) say(p,"Встреча закончена. Вы вернулись обратно.");
+        if (victory) MomoService.unlockAfterVictory(p);
         PhoneNetwork.sync(p);
         return true;
     }
@@ -276,7 +297,7 @@ public final class NazarArena {
                 if (elapsed == 1) say(p, "OCTOPUS: Мы давно наблюдаем за вами. Скоро состоится встреча.");
                 if (elapsed == 50) say(p, "OCTOPUS: Приготовьтесь. Батёк уже ждёт вас.");
                 if (elapsed >= 60) {
-                    if (start(p, true) != 1) s.putInt("nazarAutoSeconds", 45);
+                    if (start(p, true, false) != 1) s.putInt("nazarAutoSeconds", 45);
                 }
             }
         }

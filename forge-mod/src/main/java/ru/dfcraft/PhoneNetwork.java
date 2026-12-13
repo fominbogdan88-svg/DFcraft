@@ -19,6 +19,7 @@ public final class PhoneNetwork {
     public record Trial(String[] options, String feedback, boolean close) { }
     public record DotaVideoCue(int preferredClip) { }
     public record ScreenAlert(int durationTicks) { }
+    public record AftermathCue(int durationTicks) { }
     public record State(int dopamine, String status, String session, int timer, int cooldown, int views,
                         int dotaChoice, int dotaStep, boolean dotaCompleted, String octopusChat,
                         String doubleWhopperChat, boolean spotifyActive, boolean spotifyPaused,
@@ -26,7 +27,7 @@ public final class PhoneNetwork {
                         boolean adultActive, int adultTimer, boolean taxiActive, int taxiX, int taxiZ,
                         int proteinGrams, int potassiumMg) { }
     private static final SimpleChannel CHANNEL = ChannelBuilder.named("dfcraft:phone")
-        .networkProtocolVersion(16).simpleChannel();
+        .networkProtocolVersion(17).simpleChannel();
     static {
         CHANNEL.messageBuilder(Action.class, NetworkDirection.PLAY_TO_SERVER)
             .encoder((msg, buf) -> { buf.writeUtf(msg.action(), 32); buf.writeUtf(msg.text(), 160); })
@@ -87,6 +88,12 @@ public final class PhoneNetwork {
             .consumerMainThread((msg, ctx) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
                 () -> () -> LipstickAlert.show(msg.durationTicks())))
             .add();
+        CHANNEL.messageBuilder(AftermathCue.class, NetworkDirection.PLAY_TO_CLIENT)
+            .encoder((msg, buf) -> buf.writeVarInt(msg.durationTicks()))
+            .decoder(buf -> new AftermathCue(buf.readVarInt()))
+            .consumerMainThread((msg, ctx) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                () -> () -> ru.dfcraft.client.DiAftermath.start(msg.durationTicks())))
+            .add();
         CHANNEL.build();
     }
     private PhoneNetwork() { }
@@ -103,6 +110,9 @@ public final class PhoneNetwork {
     }
     static void lipstickAlert(ServerPlayer p, int durationTicks) {
         CHANNEL.send(new ScreenAlert(Math.clamp(durationTicks, 1, 200)), PacketDistributor.PLAYER.with(p));
+    }
+    static void startDiAftermath(ServerPlayer p, int durationTicks) {
+        CHANNEL.send(new AftermathCue(Math.clamp(durationTicks, 1, 1_200)), PacketDistributor.PLAYER.with(p));
     }
     public static void sync(ServerPlayer p) {
         var s = DFcraft.state(p);

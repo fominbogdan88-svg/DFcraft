@@ -216,6 +216,7 @@ public final class GreyWorld {
         s.putInt("lipstickLease", 0);
         closeTrialForBargain(p);
         PhoneNetwork.sync(p);
+        PhoneNetwork.startDiAftermath(p, 200);
         say(p, "Вы ударили Ди и вернулись. Мир навсегда серый и без музыки; дофамин дают товары и заряд OCTOPUS, а также сообщения в группе «дабл воперр».");
         DFcraft.storyOctopus(p, "Мы видели, что произошло. Теперь вокруг всё кажется пустым? Не переживай. У нас есть то, что тебе нужно.");
         return true;
@@ -227,9 +228,11 @@ public final class GreyWorld {
         CompoundTag s = DFcraft.state(p);
         if (!s.getBoolean("greyActive")) return 0;
         if (!relocate(p, s)) return 0;
+        int solved = s.getInt("greySolved");
         s.putBoolean("greyActive", false);
         s.putInt("greySit", 0);
         s.putInt("diProtection", 300);
+        if (solved != 7) PhoneNetwork.startDiAftermath(p, 200);
         say(p, "Администратор вернул вас из Серого мира. Зависимость не изменена.");
         return 1;
     }

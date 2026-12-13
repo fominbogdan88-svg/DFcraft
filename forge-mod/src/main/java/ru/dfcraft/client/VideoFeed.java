@@ -77,6 +77,10 @@ public final class VideoFeed {
     }
     public static void skip() { inputTarget().skip(); }
     public static void close() { inputTarget().close(); }
+    public static void closeAllForAftermath() {
+        TIKTOK.close();
+        YOUTUBE.close();
+    }
     private static Player inputTarget() {
         if (focusedPlayer.active) return focusedPlayer;
         if (TIKTOK.active) return TIKTOK;
@@ -508,6 +512,8 @@ public final class VideoFeed {
                 while (isCurrent(run) && !skipRequested) {
                     frame = readFrame(video.getInputStream());
                     if (frame == null) break;
+                    long frameDelay = DiAftermath.frameDelayMillis();
+                    if (frameDelay > 0) Thread.sleep(frameDelay);
                     if (!publishFrame(run, frame)) return ClipResult.STOPPED;
                 }
                 if (!isCurrent(run)) return ClipResult.STOPPED;
@@ -626,6 +632,7 @@ public final class VideoFeed {
                 }
                 line.start();
                 byte[] buffer = new byte[16_384];
+                byte[] stretchedBuffer = new byte[buffer.length * 2];
                 try (InputStream input = process.getInputStream()) {
                     int pending = 0;
                     int count;
@@ -633,9 +640,14 @@ public final class VideoFeed {
                         (count = input.read(buffer, pending, buffer.length - pending)) >= 0) {
                         int total = pending + count;
                         int aligned = total - total % 4;
+                        boolean slow = DiAftermath.active();
+                        byte[] output = slow ? stretchedBuffer : buffer;
+                        int outputLength = slow
+                            ? DiAftermath.transformPcm16Stereo(buffer, aligned, stretchedBuffer)
+                            : aligned;
                         int offset = 0;
-                        while (offset < aligned && isCurrentClip(run, clip) && !skipRequested) {
-                            int written = line.write(buffer, offset, aligned - offset);
+                        while (offset < outputLength && isCurrentClip(run, clip) && !skipRequested) {
+                            int written = line.write(output, offset, outputLength - offset);
                             if (written <= 0) break;
                             offset += written;
                         }
