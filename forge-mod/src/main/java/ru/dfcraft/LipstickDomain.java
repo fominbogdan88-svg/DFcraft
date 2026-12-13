@@ -312,13 +312,15 @@ public final class LipstickDomain {
         }
 
         private void diamondRain() {
+            // Item particles fall naturally, so spawn a broad, conspicuous shower well
+            // above the whole dance floor rather than a couple of near-ground sparks.
             var random = level.getRandom();
-            int count = 2;
+            int count = 10 + radius;
             for (int i = 0; i < count; i++) {
                 double x = centerX + 0.5 + (random.nextDouble() * 2.0 - 1.0) * Math.max(1, radius);
                 double z = centerZ + 0.5 + (random.nextDouble() * 2.0 - 1.0) * Math.max(1, radius);
-                double y = floorY + HEIGHT + 2.0 + random.nextDouble() * 3.0;
-                level.sendParticles(DIAMOND_PARTICLE, x, y, z, 1, 0.03, 0.08, 0.03, 0.02);
+                double y = floorY + HEIGHT + 10.0 + random.nextDouble() * 8.0;
+                level.sendParticles(DIAMOND_PARTICLE, x, y, z, 1, 0.02, 0.04, 0.02, 0.06);
             }
         }
 

@@ -16,9 +16,8 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Phone/Telegram entry point and bounded server-side dispatch for Momo Taxi. */
+/** Phone/Telegram entry point and server-side dispatch for Momo Taxi. */
 public final class MomoTaxiService {
-    private static final int MAX_HORIZONTAL_ROUTE = 256;
     private static final Pattern TELEGRAM_ROUTE = Pattern.compile(
         "^(?:момо\\s+такси|momo\\s+taxi|такси|taxi)(?:\\s+(-?\\d{1,8})\\s+(-?\\d{1,8}))?$");
     private static final Pattern TELEGRAM_CANCEL = Pattern.compile("^(?:отмена(?:\\s+такси)?|cancel(?:\\s+taxi)?)$");
@@ -89,12 +88,6 @@ public final class MomoTaxiService {
         ACTIVE.remove(player.getUUID());
         if (!(player.level() instanceof ServerLevel level)) return 0;
 
-        double dx = (double)x + 0.5 - player.getX();
-        double dz = (double)z + 0.5 - player.getZ();
-        if (Math.hypot(dx, dz) > MAX_HORIZONTAL_ROUTE) {
-            DFcraft.taxiReply(player, "Пункт назначения должен быть не дальше 256 блоков по горизонтали.");
-            return 0;
-        }
         if (Math.abs(x) > 29_999_984 || Math.abs(z) > 29_999_984) {
             DFcraft.taxiReply(player, "Координаты выходят за безопасные границы мира.");
             return 0;
@@ -141,7 +134,7 @@ public final class MomoTaxiService {
         }
         taxi.beginTrip(player, destination);
         ACTIVE.put(player.getUUID(), taxi);
-        DFcraft.taxiReply(player, "Момо такси в пути к X=" + destination.getX() + ", Z=" + destination.getZ() + ". Высота выбрана автоматически.");
+        DFcraft.taxiReply(player, "Момо такси едет бесплатно к X=" + destination.getX() + ", Z=" + destination.getZ() + ". Высота выбрана автоматически; лимита расстояния нет.");
         PhoneNetwork.sync(player);
         return 1;
     }
@@ -157,7 +150,7 @@ public final class MomoTaxiService {
         return 1;
     }
 
-    private static BlockPos findSafeSurface(ServerLevel level, int centerX, int centerZ, int radius) {
+    static BlockPos findSafeSurface(ServerLevel level, int centerX, int centerZ, int radius) {
         for (int ring = 0; ring <= radius; ring++) {
             for (int dx = -ring; dx <= ring; dx++) {
                 for (int dz = -ring; dz <= ring; dz++) {
@@ -166,8 +159,8 @@ public final class MomoTaxiService {
                     int z = centerZ + dz;
                     BlockPos probe = new BlockPos(x, level.getMinBuildHeight(), z);
                     if (!level.getWorldBorder().isWithinBounds(probe)) continue;
-                    // Trips are bounded; loading only the destination/start neighborhood avoids
-                    // leaving a request permanently stuck on an unloaded endpoint chunk.
+                    // The taxi loads only its start, destination, and next waypoint neighborhoods;
+                    // this avoids getting stuck because an endpoint chunk was not already loaded.
                     level.getChunk(x >> 4, z >> 4);
                     int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
                     if (y <= level.getMinBuildHeight() || y + 2 >= level.getMaxBuildHeight()) continue;

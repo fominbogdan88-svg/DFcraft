@@ -18,6 +18,9 @@ public final class ClientEvents {
         event.registerEntityRenderer(DFcraft.NAZAR.get(), NazarRenderer::new);
         event.registerEntityRenderer(DFcraft.MOMO_TAXI.get(), MomoTaxiRenderer::new);
         event.registerEntityRenderer(DFcraft.KARINA.get(), KarinaRenderer::new);
+        event.registerEntityRenderer(DFcraft.MOMO.get(), MomoRenderer::new);
+        event.registerEntityRenderer(DFcraft.SON.get(), SonRenderer::new);
+        event.registerEntityRenderer(DFcraft.MAMO.get(), MamoRenderer::new);
     }
     @SubscribeEvent public static void layerDefinitions(EntityRenderersEvent.RegisterLayerDefinitions event) {
         event.registerLayerDefinition(MomoTaxiModel.LAYER_LOCATION, MomoTaxiModel::createBodyLayer);
@@ -25,6 +28,7 @@ public final class ClientEvents {
     @SubscribeEvent public static void keyMappings(RegisterKeyMappingsEvent event) {
         event.register(VideoFeed.CLOSE_KEY);
         event.register(VideoFeed.SKIP_KEY);
+        event.register(KarinaSignalClient.SIGNAL_KEY);
     }
     @SubscribeEvent public static void guiLayers(AddGuiOverlayLayersEvent event) {
         // Keep the full-screen Dota replay behind both independently rendered feed windows.
@@ -40,5 +44,8 @@ public final class ClientEvents {
         event.getLayeredDraw().add(ForgeLayeredDraw.VANILLA_ROOT,
             ResourceLocation.fromNamespaceAndPath(DFcraft.ID, "nutrition_meters"),
             (graphics, deltaTracker) -> NutritionHud.render(graphics));
+        event.getLayeredDraw().add(ForgeLayeredDraw.VANILLA_ROOT,
+            ResourceLocation.fromNamespaceAndPath(DFcraft.ID, "di_aftermath"),
+            (graphics, deltaTracker) -> DiAftermath.render(graphics));
     }
 }

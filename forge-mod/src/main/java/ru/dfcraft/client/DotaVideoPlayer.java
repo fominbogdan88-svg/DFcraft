@@ -209,6 +209,8 @@ public final class DotaVideoPlayer {
 
             byte[] frame;
             while (isCurrent(run) && (frame = readFrame(video.getInputStream())) != null) {
+                long frameDelay = DiAftermath.frameDelayMillis();
+                if (frameDelay > 0) Thread.sleep(frameDelay);
                 if (!publishFrame(run, frame)) return false;
             }
             if (!isCurrent(run)) return false;
@@ -329,15 +331,21 @@ public final class DotaVideoPlayer {
             }
             line.start();
             byte[] buffer = new byte[16_384];
+            byte[] stretchedBuffer = new byte[buffer.length * 2];
             try (InputStream input = process.getInputStream()) {
                 int pending = 0;
                 int count;
                 while (isCurrent(run) && (count = input.read(buffer, pending, buffer.length - pending)) >= 0) {
                     int total = pending + count;
                     int aligned = total - total % 4;
+                    boolean slow = DiAftermath.active();
+                    byte[] output = slow ? stretchedBuffer : buffer;
+                    int outputLength = slow
+                        ? DiAftermath.transformPcm16Stereo(buffer, aligned, stretchedBuffer)
+                        : aligned;
                     int offset = 0;
-                    while (offset < aligned && isCurrent(run)) {
-                        int written = line.write(buffer, offset, aligned - offset);
+                    while (offset < outputLength && isCurrent(run)) {
+                        int written = line.write(output, offset, outputLength - offset);
                         if (written <= 0) break;
                         offset += written;
                     }

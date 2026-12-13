@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [" C ", " B "],
+  "key": {
+    "C": {"item": "minecraft:chicken"},
+    "B": {"item": "minecraft:bread"}
+  },
+  "result": {"id": "dfcraft:shawarma", "count": 1}
+}

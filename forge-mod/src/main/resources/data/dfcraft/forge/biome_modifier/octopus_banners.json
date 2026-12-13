@@ -1,6 +1,6 @@
 {
   "type": "forge:add_features",
   "biomes": "#minecraft:is_overworld",
-  "features": "dfcraft:octopus_flyer",
+  "features": "dfcraft:octopus_banner",
   "step": "vegetal_decoration"
 }

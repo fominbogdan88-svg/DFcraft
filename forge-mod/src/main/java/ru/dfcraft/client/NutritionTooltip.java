@@ -17,6 +17,9 @@ public final class NutritionTooltip {
         NutritionSystem.Profile profile = NutritionSystem.profile(event.getItemStack());
         if (profile == null) return;
         var tooltip = event.getToolTip();
+        NutritionSystem.BlockMeal blockMeal = NutritionSystem.blockMeal(event.getItemStack());
+        if (blockMeal != null) tooltip.add(Component.translatable(
+            "tooltip.dfcraft.nutrition.block_food", blockMeal.hungerPoints()).withStyle(ChatFormatting.GREEN));
         tooltip.add(Component.translatable("tooltip.dfcraft.nutrition.protein", profile.proteinGrams())
             .withStyle(ChatFormatting.GOLD));
         tooltip.add(Component.translatable("tooltip.dfcraft.nutrition.potassium", profile.potassiumMg())

@@ -1,6 +1,7 @@
 package ru.dfcraft;
 
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -27,9 +28,10 @@ import net.minecraftforge.registries.ForgeRegistries;
 import java.util.UUID;
 
 /** A persistent, passive follower with server-owned feeding and sit/follow controls. */
-public final class KarinaEntity extends PathfinderMob {
+public class KarinaEntity extends PathfinderMob {
     private static final int MAX_FOOD = 100;
     private static final int LOW_FOOD = 20;
+    private static final float BANANA_DROP_CHANCE = 0.10f;
     private static final int FOOD_LOSS_TICKS = 600; // One point per 30 seconds while the entity is ticking.
     private static final int SHOUT_COOLDOWN_TICKS = 1200;
     private static final String INITIALIZED_KEY = "karinaInitialized";
@@ -38,6 +40,8 @@ public final class KarinaEntity extends PathfinderMob {
     private static final String FOLLOW_KEY = "karinaFollowTarget";
     private static final String FOOD_CLOCK_KEY = "karinaFoodClock";
     private static final String SHOUT_COOLDOWN_KEY = "karinaShoutCooldown";
+    private static final String WHITE_TRAIL_KEY = "karinaWhiteTrailLevel";
+    private static final int MAX_WHITE_TRAIL_LEVEL = 8;
     private static final net.minecraft.network.syncher.EntityDataAccessor<Integer> FOOD =
         net.minecraft.network.syncher.SynchedEntityData.defineId(KarinaEntity.class,
             net.minecraft.network.syncher.EntityDataSerializers.INT);
@@ -73,6 +77,17 @@ public final class KarinaEntity extends PathfinderMob {
     public int foodLevel() { return entityData.get(FOOD); }
     public boolean isSitting() { return entityData.get(SITTING); }
     public UUID followTarget() { return followTarget; }
+    protected String companionName() { return "Карина"; }
+
+    int respondToProteinSignal(ServerPlayer player) {
+        loadPersistentState();
+        setFollowTarget(player.getUUID());
+        setSitting(false);
+        int next = Math.min(MAX_WHITE_TRAIL_LEVEL,
+            Math.max(0, getPersistentData().getInt(WHITE_TRAIL_KEY)) + 1);
+        getPersistentData().putInt(WHITE_TRAIL_KEY, next);
+        return next;
+    }
 
     void setFollowTarget(UUID target) {
         followTarget = target;
@@ -125,14 +140,14 @@ public final class KarinaEntity extends PathfinderMob {
                 if (player.isShiftKeyDown()) {
                     setFollowTarget(player.getUUID());
                     setSitting(false);
-                    player.displayClientMessage(Component.literal("Карина теперь следует за вами."), true);
+                    player.displayClientMessage(Component.literal(companionName() + " теперь следует за вами."), true);
                 } else {
                     boolean sit = !isSitting();
                     setSitting(sit);
                     if (!sit) setFollowTarget(player.getUUID());
                     player.displayClientMessage(Component.literal(sit
-                        ? "Карина села. Нажмите палкой ещё раз, чтобы она встала; Shift + ПКМ назначает цель следования."
-                        : "Карина встала и следует за вами."), true);
+                        ? companionName() + " села. Нажмите палкой ещё раз, чтобы она встала; Shift + ПКМ назначает цель следования."
+                        : companionName() + " встала и следует за вами."), true);
                 }
             }
             return InteractionResult.sidedSuccess(level().isClientSide);
@@ -142,16 +157,20 @@ public final class KarinaEntity extends PathfinderMob {
 
     private void feed(ServerPlayer player, ItemStack stack, FoodProperties food) {
         loadPersistentState();
-        if (foodLevel() >= MAX_FOOD) {
-            player.displayClientMessage(Component.literal("Карина уже сыта."), true);
+        boolean shawarma = stack.is(DFcraft.SHAWARMA.get());
+        if (foodLevel() >= MAX_FOOD && !shawarma) {
+            player.displayClientMessage(Component.literal(companionName() + " уже сыта."), true);
             return;
         }
-        int restored = Math.max(5, food.nutrition() * 10);
-        setFoodLevel(foodLevel() + restored);
+        if (foodLevel() < MAX_FOOD) {
+            int restored = Math.max(5, food.nutrition() * 10);
+            setFoodLevel(foodLevel() + restored);
+        }
+        if (shawarma) FamilyService.companionFedShawarma(this, player);
         if (!player.getAbilities().instabuild) stack.shrink(1);
         if (foodLevel() > LOW_FOOD) getPersistentData().putInt(SHOUT_COOLDOWN_KEY, 0);
         level().playSound(null, blockPosition(), SoundEvents.PLAYER_BURP, SoundSource.NEUTRAL, 0.45f, 1.05f);
-        player.displayClientMessage(Component.literal("Вы покормили Карину: " + foodLevel() + "/" + MAX_FOOD + "."), true);
+        player.displayClientMessage(Component.literal("Вы покормили " + companionName() + ": " + foodLevel() + "/" + MAX_FOOD + "."), true);
     }
 
     private static boolean isStick(ItemStack stack) {
@@ -166,8 +185,13 @@ public final class KarinaEntity extends PathfinderMob {
         if (attacker == null && source.getDirectEntity() instanceof Projectile projectile &&
             projectile.getOwner() instanceof ServerPlayer shooter) attacker = shooter;
         boolean damaged = super.hurt(source, amount);
-        if (damaged && attacker != null && !attacker.isCreative() && !attacker.isSpectator())
-            DFcraft.rewardKarinaHit(attacker);
+        // Count a real player hit attempt even if vanilla invulnerability frames reject
+        // the damage packet; the server-side reward helper rate-limits the dopamine.
+        if (attacker != null && !attacker.isCreative() && !attacker.isSpectator()) {
+            DFcraft.rewardKarinaHit(attacker, companionName());
+            if (damaged && !(this instanceof MomoEntity) && getRandom().nextFloat() < BANANA_DROP_CHANCE)
+                spawnAtLocation(new ItemStack(DFcraft.BANANA.get()));
+        }
         return damaged;
     }
 
@@ -182,12 +206,39 @@ public final class KarinaEntity extends PathfinderMob {
         if (!(level() instanceof ServerLevel server)) return;
         loadPersistentState();
         tickFood();
+        FamilyService.tickCompanion(this);
+        emitWhiteTrail(server);
         if (isSitting()) {
             getNavigation().stop();
             setDeltaMovement(0.0, onGround() ? 0.0 : getDeltaMovement().y, 0.0);
             return;
         }
         tickFollowing(server);
+    }
+
+    private void emitWhiteTrail(ServerLevel server) {
+        int intensity = Math.clamp(getPersistentData().getInt(WHITE_TRAIL_KEY), 0, MAX_WHITE_TRAIL_LEVEL);
+        if (intensity <= 0) return;
+        int interval = Math.max(2, 10 - intensity);
+        if (tickCount % interval != 0) return;
+
+        Vec3 motion = getDeltaMovement();
+        double horizontal = Math.hypot(motion.x, motion.z);
+        double backX, backZ;
+        if (horizontal > 1.0e-4) {
+            backX = -motion.x / horizontal;
+            backZ = -motion.z / horizontal;
+        } else {
+            double yaw = Math.toRadians(getYRot());
+            backX = Math.sin(yaw);
+            backZ = -Math.cos(yaw);
+        }
+        double x = getX() + backX * 0.5;
+        double z = getZ() + backZ * 0.5;
+        server.sendParticles(ParticleTypes.WHITE_ASH, x, getY() + 0.2, z,
+            2 + intensity * 2, 0.14, 0.08, 0.14, 0.018);
+        server.sendParticles(ParticleTypes.END_ROD, x, getY() + 0.32, z,
+            Math.max(1, intensity / 2), 0.08, 0.12, 0.08, 0.006);
     }
 
     private void tickFood() {
