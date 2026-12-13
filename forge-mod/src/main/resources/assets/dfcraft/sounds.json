@@ -166,5 +166,21 @@
         "stream": true
       }
     ]
+  },
+  "video_tiktok_video_7564137395197627659": {
+    "sounds": [
+      {
+        "name": "dfcraft:video/tiktok_video_7564137395197627659",
+        "stream": true
+      }
+    ]
+  },
+  "video_tiktok_video_7556591345406627105": {
+    "sounds": [
+      {
+        "name": "dfcraft:video/tiktok_video_7556591345406627105",
+        "stream": true
+      }
+    ]
   }
 }

@@ -50,12 +50,6 @@ final class MediaTools {
         }
     }
 
-    static String installHint(boolean needsProbe) {
-        return needsProbe
-            ? "Не найдены ffmpeg и ffprobe. Положите оба файла в config/dfcraft/bin или добавьте в PATH."
-            : "Не найден ffmpeg. Положите его в config/dfcraft/bin или добавьте в PATH.";
-    }
-
     private static String siblingOfConfiguredTool(String requestedTool, String requestedName) {
         String otherTool = requestedTool.equals("ffmpeg") ? "ffprobe" : "ffmpeg";
         String other = nonBlank(System.getProperty("dfcraft." + otherTool));
@@ -73,7 +67,7 @@ final class MediaTools {
     }
 
     private static String executableName(String tool) {
-        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).startsWith("windows")
             ? tool + ".exe" : tool;
     }
 

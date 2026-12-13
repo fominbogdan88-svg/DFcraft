@@ -29,21 +29,24 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import java.util.zip.ZipInputStream;
 
-/** Client-side local TikTok and YouTube player. Video files stay on the player's computer. */
+/** Client-side TikTok and YouTube player for embedded clips and optional local files. */
 @Mod.EventBusSubscriber(modid = DFcraft.ID, value = Dist.CLIENT)
 public final class VideoFeed {
-    private static final int FRAME_WIDTH = 640;
-    private static final int FRAME_HEIGHT = 360;
+    private static final int FRAME_WIDTH = BundledVideos.FRAME_WIDTH;
+    private static final int FRAME_HEIGHT = BundledVideos.FRAME_HEIGHT;
     private static final int FRAME_BYTES = FRAME_WIDTH * FRAME_HEIGHT * 4;
     private static final int VIDEO_FPS = 20;
     private static final int FEED_WIDTH = 320;
@@ -67,6 +70,16 @@ public final class VideoFeed {
     public static final KeyMapping SKIP_KEY = new KeyMapping("key.dfcraft.video_skip", InputConstants.Type.KEYSYM,
         GLFW.GLFW_KEY_B, "key.categories.dfcraft");
     private enum FeedMode { TIKTOK, YOUTUBE }
+
+    /** A mod-bundled clip works without external tools; local files use FFmpeg only when available. */
+    private record VideoSource(BundledVideos.Clip bundled, Path localFile) {
+        static VideoSource embedded(BundledVideos.Clip clip) { return new VideoSource(clip, null); }
+        static VideoSource local(Path path) { return new VideoSource(null, path); }
+        boolean isBundled() { return bundled != null; }
+        String title() {
+            return isBundled() ? bundled.id().replace("tiktok_video_", "Видео ") : localFile.getFileName().toString();
+        }
+    }
 
     private static final Player TIKTOK = new Player(FeedMode.TIKTOK);
     private static final Player YOUTUBE = new Player(FeedMode.YOUTUBE);
@@ -161,6 +174,7 @@ public final class VideoFeed {
         private volatile int completedCount;
         private volatile long currentStartedAt;
         private volatile long currentDurationMs;
+        private final VideoAudioPlayer videoAudio = VideoAudioPlayer.create();
         private volatile byte[] latestFrame;
         private volatile Process probeProcess;
         private volatile Process videoProcess;
@@ -189,31 +203,34 @@ public final class VideoFeed {
 
             String folderName = mode == FeedMode.TIKTOK ? "videos" : "youtube";
             Path folder = mc.gameDirectory.toPath().resolve("config").resolve("dfcraft").resolve(folderName);
-            List<Path> videos;
+            List<Path> localVideos;
             try {
-                if (mode == FeedMode.TIKTOK) BundledVideos.installAll(folder);
-                else BundledVideos.installYouTubeDefault(folder);
-                videos = findVideos(folder);
+                Files.createDirectories(folder);
+                localVideos = findVideos(folder);
             } catch (IOException exception) {
-                lastError = "Не удалось подготовить видео в config/dfcraft/" + folderName + ".";
-                return false;
+                // Built-in clips do not depend on the game config folder being writable.
+                localVideos = List.of();
+            }
+
+            boolean canPlayLocal = !localVideos.isEmpty() && MediaTools.commandAvailable("ffmpeg");
+            ffprobeAvailable = canPlayLocal && MediaTools.commandAvailable("ffprobe");
+            List<VideoSource> videos = new ArrayList<>();
+            List<BundledVideos.Clip> bundled = BundledVideos.all();
+            if (mode == FeedMode.YOUTUBE) {
+                if (canPlayLocal) videos.add(VideoSource.local(localVideos.get(0)));
+                if (!bundled.isEmpty()) videos.add(VideoSource.embedded(bundled.get(0)));
+            } else {
+                if (canPlayLocal) localVideos.forEach(path -> videos.add(VideoSource.local(path)));
+                bundled.forEach(clip -> videos.add(VideoSource.embedded(clip)));
             }
             if (videos.isEmpty()) {
-                lastError = "Добавьте ролик в config/dfcraft/" + folderName + " и нажмите " +
-                    (mode == FeedMode.TIKTOK ? "TikTok" : "YouTube") + " ещё раз.";
+                lastError = "В ресурсах мода не найдены встроенные видео.";
                 return false;
             }
-            if (!MediaTools.commandAvailable("ffmpeg")) {
-                lastError = MediaTools.installHint(false);
-                return false;
-            }
-            // ffmpeg can also read duration and stream metadata, so ffprobe is optional.
-            ffprobeAvailable = MediaTools.commandAvailable("ffprobe");
             if (mode == FeedMode.TIKTOK && PhoneClientState.get().views() >= 40) {
                 lastError = "Лента больше не радует. Проверьте сообщения OCTOPUS.";
                 return false;
             }
-            if (mode == FeedMode.YOUTUBE) videos = List.of(videos.get(0));
 
             generation++;
             int run = generation;
@@ -233,7 +250,7 @@ public final class VideoFeed {
 
             // The media stays on this client; the server tracks time and rewards only.
             PhoneNetwork.send(mode == FeedMode.TIKTOK ? "tiktok" : "youtube", "");
-            List<Path> playlist = List.copyOf(videos);
+            List<VideoSource> playlist = List.copyOf(videos);
             Thread worker = new Thread(() -> playPlaylist(run, playlist),
                 mode == FeedMode.TIKTOK ? "DFcraft-tiktok-video" : "DFcraft-youtube-video");
             worker.setDaemon(true);
@@ -252,6 +269,7 @@ public final class VideoFeed {
             if (mc.player != null && mc.level != null)
                 PhoneNetwork.send(mode == FeedMode.TIKTOK ? "tiktok_video_abort" : "youtube_video_abort", "");
             stopCurrentProcesses();
+            stopCurrentAudio();
         }
 
         /** Close the overlay and tell the server to discard any unfinished clip. */
@@ -266,6 +284,7 @@ public final class VideoFeed {
             currentTitle = "";
             clearLatestFrame();
             stopCurrentProcesses();
+            stopCurrentAudio();
             if (Minecraft.getInstance().player != null && Minecraft.getInstance().level != null)
                 PhoneNetwork.send(mode == FeedMode.TIKTOK ? "tiktok_video_stop" : "youtube_video_stop", "");
         }
@@ -290,7 +309,7 @@ public final class VideoFeed {
             return mode == FeedMode.TIKTOK ? tikTokAction : youtubeAction;
         }
 
-        private void playPlaylist(int run, List<Path> videos) {
+        private void playPlaylist(int run, List<VideoSource> videos) {
             int index = 0;
             int failedInARow = 0;
             String terminalMessage = "";
@@ -298,35 +317,47 @@ public final class VideoFeed {
                 while (isCurrent(run) && (mode == FeedMode.TIKTOK ? initialViews + completedCount < 40 : completedCount == 0)) {
                     index = Math.floorMod(index, videos.size());
                     currentIndex = index;
-                    Path file = videos.get(index);
-                    currentTitle = file.getFileName().toString();
+                    VideoSource source = videos.get(index);
+                    currentTitle = source.title();
                     currentStartedAt = 0;
-                    currentDurationMs = 0;
+                    long clipDuration;
                     clearLatestFrame();
-                    status = "Проверка видео…";
                     audioNotice = "";
                     skipRequested = false;
 
-                    ProbeInfo probe = probe(run, file);
-                    if (!isCurrent(run)) break;
-                    if (skipRequested) {
-                        index = (index + 1) % videos.size();
-                        continue;
-                    }
-                    if (probe == null) {
-                        failedInARow++;
-                        status = "Не удалось открыть · следующий ролик";
-                        if (failedInARow >= videos.size()) {
-                            terminalMessage = "Не удалось открыть ни один ролик. Проверьте файлы и установку FFmpeg.";
-                            break;
+                    ClipResult result;
+                    if (source.isBundled()) {
+                        BundledVideos.Clip clip = source.bundled();
+                        clipDuration = clip.durationMs();
+                        currentDurationMs = clipDuration;
+                        status = "Загрузка встроенного видео…";
+                        result = playBundledClip(run, clip);
+                    } else {
+                        stopCurrentAudio();
+                        status = "Проверка локального видео…";
+                        ProbeInfo probe = probe(run, source.localFile());
+                        if (!isCurrent(run)) break;
+                        if (skipRequested) {
+                            index = (index + 1) % videos.size();
+                            continue;
                         }
-                        index = (index + 1) % videos.size();
-                        continue;
+                        if (probe == null) {
+                            failedInARow++;
+                            status = "Не удалось открыть · следующий ролик";
+                            if (failedInARow >= videos.size()) {
+                                terminalMessage = "Не удалось открыть ни один локальный ролик. Проверьте файлы и FFmpeg.";
+                                break;
+                            }
+                            index = (index + 1) % videos.size();
+                            continue;
+                        }
+                        clipDuration = probe.durationMs();
+                        currentDurationMs = clipDuration;
+                        status = probe.hasAudio() ? "Загрузка видео и звука…" : "Загрузка видео…";
+                        result = playClip(run, source.localFile(), probe);
                     }
 
-                    currentDurationMs = probe.durationMs();
-                    status = probe.hasAudio() ? "Загрузка видео и звука…" : "Загрузка видео…";
-                    ClipResult result = playClip(run, file, probe);
+                    long clipToken = CLIP_SEQUENCE.get();
                     if (result == ClipResult.STOPPED) break;
                     if (result == ClipResult.SKIPPED) {
                         sendAction(run, videoAction("tiktok_video_abort", "youtube_video_abort"), "");
@@ -336,18 +367,19 @@ public final class VideoFeed {
                         continue;
                     }
                     if (result == ClipResult.FAILED) {
+                        stopAudioForClip(run, clipToken);
                         sendAction(run, videoAction("tiktok_video_abort", "youtube_video_abort"), "");
                         failedInARow++;
-                        status = "Ошибка декодирования · следующий ролик";
+                        status = "Ошибка чтения/декодирования · следующий ролик";
                         if (failedInARow >= videos.size()) {
-                            terminalMessage = "Не удалось воспроизвести видео из папки. Обновите FFmpeg или проверьте файлы.";
+                            terminalMessage = "Не удалось воспроизвести видео. Проверьте локальные файлы и их FFmpeg-кодеки.";
                             break;
                         }
                         index = (index + 1) % videos.size();
                         continue;
                     }
 
-                    long rewardDuration = Math.max(MIN_REWARD_DURATION_MS, probe.durationMs());
+                    long rewardDuration = Math.max(MIN_REWARD_DURATION_MS, clipDuration);
                     if (!waitUntilComplete(run, rewardDuration)) {
                         if (!isCurrent(run)) break;
                         if (skipRequested) {
@@ -361,6 +393,7 @@ public final class VideoFeed {
                     }
                     if (!isCurrent(run) || skipRequested) break;
 
+                    stopAudioForClip(run, clipToken);
                     sendAction(run, videoAction("tiktok_video_complete", "youtube_video_complete"), "");
                     completedCount++;
                     if (mode == FeedMode.YOUTUBE) {
@@ -377,14 +410,106 @@ public final class VideoFeed {
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
             } catch (Exception exception) {
-                terminalMessage = "Ошибка видеоленты. Проверьте локальные видео и FFmpeg.";
+                terminalMessage = "Ошибка видеоленты. Проверьте локальные видео и FFmpeg; встроенные клипы доступны без них.";
             } finally {
                 stopCurrentProcesses();
+                stopCurrentAudio();
                 if (generation == run) {
                     if (!terminalMessage.isBlank()) scheduleClose(run, terminalMessage);
                     else if (mode == FeedMode.YOUTUBE || initialViews + completedCount >= 40) scheduleClose(run, "");
                 }
             }
+        }
+
+        private ClipResult playBundledClip(int run, BundledVideos.Clip clip) throws IOException, InterruptedException {
+            stopCurrentProcesses();
+            long clipToken = CLIP_SEQUENCE.incrementAndGet();
+            long frameDeadline = System.nanoTime();
+            byte[] frame = acquireFrame();
+            int decodedFrames = 0;
+            try (ZipInputStream archive = BundledVideos.openFrames(clip)) {
+                while (decodedFrames < clip.frameCount()) {
+                    if (!isCurrentClip(run, clipToken) || skipRequested)
+                        return skipRequested ? ClipResult.SKIPPED : ClipResult.STOPPED;
+                    if (!BundledVideos.readNextFrame(archive, frame)) return ClipResult.FAILED;
+
+                    if (decodedFrames > 0) {
+                        long frameInterval = Math.round(1_000_000_000.0 / clip.fps() / DiAftermath.playbackSpeed());
+                        frameDeadline += frameInterval;
+                        sleepUntilFrame(run, clipToken, frameDeadline);
+                        if (!isCurrentClip(run, clipToken) || skipRequested)
+                            return skipRequested ? ClipResult.SKIPPED : ClipResult.STOPPED;
+                    }
+
+                    boolean published = publishFrame(run, frame);
+                    frame = null;
+                    if (!published) return ClipResult.STOPPED;
+                    if (decodedFrames == 0) {
+                        if (!startAudioOnClientThread(run, clipToken, clip)) audioNotice = "Звук недоступен";
+                        currentStartedAt = System.currentTimeMillis();
+                        currentDurationMs = clip.durationMs();
+                        status = "Сейчас играет";
+                        frameDeadline = System.nanoTime();
+                        sendAction(run, videoAction("tiktok_video_begin", "youtube_video_begin"),
+                            Long.toString(Math.max(MIN_REWARD_DURATION_MS, clip.durationMs())));
+                    }
+                    decodedFrames++;
+                    if (decodedFrames < clip.frameCount()) frame = acquireFrame();
+                }
+            } finally {
+                if (frame != null) recycleFrame(frame);
+            }
+            if (!isCurrent(run)) return ClipResult.STOPPED;
+            return skipRequested ? ClipResult.SKIPPED : ClipResult.COMPLETED;
+        }
+
+        private byte[] acquireFrame() {
+            synchronized (FRAME_LOCK) {
+                byte[] frame = FRAME_POOL.pollFirst();
+                return frame == null ? new byte[FRAME_BYTES] : frame;
+            }
+        }
+
+        private void sleepUntilFrame(int run, long clipToken, long deadline) throws InterruptedException {
+            while (isCurrentClip(run, clipToken) && !skipRequested) {
+                long remaining = deadline - System.nanoTime();
+                if (remaining <= 0) return;
+                TimeUnit.NANOSECONDS.sleep(Math.min(remaining, 50_000_000L));
+            }
+        }
+
+        private boolean startAudioOnClientThread(int run, long clipToken, BundledVideos.Clip clip)
+            throws InterruptedException {
+            CountDownLatch latch = new CountDownLatch(1);
+            boolean[] started = { false };
+            Minecraft.getInstance().execute(() -> {
+                try {
+                    if (isCurrentClip(run, clipToken) && !skipRequested) started[0] = videoAudio.start(clip);
+                } finally {
+                    latch.countDown();
+                }
+            });
+            return latch.await(5, TimeUnit.SECONDS) && started[0];
+        }
+
+        private void stopAudioForClip(int run, long clipToken) {
+            Minecraft.getInstance().execute(() -> {
+                if (generation == run && CLIP_SEQUENCE.get() == clipToken) videoAudio.stop();
+            });
+        }
+
+        private void stopCurrentAudio() {
+            Minecraft.getInstance().execute(videoAudio::stop);
+        }
+
+        private boolean waitUntilComplete(int run, long durationMs) throws InterruptedException {
+            long deadline = currentStartedAt + durationMs;
+            while (isCurrent(run) && !skipRequested) {
+                long remaining = deadline - System.currentTimeMillis();
+                if (remaining <= 0) return true;
+                Thread.sleep(Math.min(50L, remaining));
+            }
+            return false;
         }
 
         private ProbeInfo probe(int run, Path file) throws IOException, InterruptedException {
@@ -734,16 +859,6 @@ public final class VideoFeed {
             }
         }
 
-        private boolean waitUntilComplete(int run, long durationMs) throws InterruptedException {
-            long deadline = currentStartedAt + durationMs;
-            while (isCurrent(run) && !skipRequested) {
-                long remaining = deadline - System.currentTimeMillis();
-                if (remaining <= 0) return true;
-                Thread.sleep(Math.min(50L, remaining));
-            }
-            return false;
-        }
-
         private void sendAction(int run, String action, String text) {
             Minecraft.getInstance().execute(() -> {
                 if (isCurrent(run) && !skipRequested) PhoneNetwork.send(action, text);
@@ -803,19 +918,20 @@ public final class VideoFeed {
             try { line.close(); } catch (Exception ignored) { }
         }
 
-            private void tickLifecycle() {
-                Minecraft mc = Minecraft.getInstance();
-                if (!active) return;
-                if (mc.player == null || mc.level == null) { close(); return; }
-                ResourceLocation dimension = mc.level.dimension().location();
-                if (NAZAR_ARENA.equals(dimension) || GREY_PIT.equals(dimension) || LEGACY_GREY_WORLD.equals(dimension)) {
-                    close();
-                    return;
-                }
-                boolean hasPhone = mc.player.getInventory().items.stream().anyMatch(stack -> stack.is(DFcraft.PHONE.get())) ||
-                    mc.player.getOffhandItem().is(DFcraft.PHONE.get());
-                if (!hasPhone || (mode == FeedMode.TIKTOK && PhoneClientState.get().views() >= 40)) close();
+        private void tickLifecycle() {
+            videoAudio.tick();
+            Minecraft mc = Minecraft.getInstance();
+            if (!active) return;
+            if (mc.player == null || mc.level == null) { close(); return; }
+            ResourceLocation dimension = mc.level.dimension().location();
+            if (NAZAR_ARENA.equals(dimension) || GREY_PIT.equals(dimension) || LEGACY_GREY_WORLD.equals(dimension)) {
+                close();
+                return;
             }
+            boolean hasPhone = mc.player.getInventory().items.stream().anyMatch(stack -> stack.is(DFcraft.PHONE.get())) ||
+                mc.player.getOffhandItem().is(DFcraft.PHONE.get());
+            if (!hasPhone || (mode == FeedMode.TIKTOK && PhoneClientState.get().views() >= 40)) close();
+        }
 
         public void render(GuiGraphics graphics) {
             if (!active) return;
