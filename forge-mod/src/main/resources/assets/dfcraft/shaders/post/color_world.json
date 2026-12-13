@@ -1,7 +1,0 @@
-{
-  "targets": ["swap"],
-  "passes": [
-    {"name": "dfcraft:color_world", "intarget": "minecraft:main", "outtarget": "swap", "uniforms": [{"name":"Intensity","values":[0.0]}]},
-    {"name": "blit", "intarget": "swap", "outtarget": "minecraft:main"}
-  ]
-}

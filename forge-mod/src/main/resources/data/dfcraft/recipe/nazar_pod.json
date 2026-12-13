@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [" P ", "IRI", " Q "],
+  "key": {
+    "P": {"item": "minecraft:paper"},
+    "I": {"item": "minecraft:iron_nugget"},
+    "R": {"item": "minecraft:redstone"},
+    "Q": {"item": "minecraft:quartz"}
+  },
+  "result": {"id": "dfcraft:nazar_pod", "count": 1}
+}
