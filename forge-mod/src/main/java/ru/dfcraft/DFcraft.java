@@ -13,9 +13,11 @@ import net.minecraft.world.BossEvent;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.core.Holder;
@@ -33,6 +35,8 @@ import net.minecraft.world.item.ShovelItem;
 import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.SoundType;
@@ -57,6 +61,7 @@ import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -68,6 +73,12 @@ public final class DFcraft {
     private static final int SOURCE_TOLERANCE_PER_REWARD = 5;
     private static final long SOURCE_TOLERANCE_RECOVERY_MS = 60_000L;
     private static final int BAR_GAIN_MULTIPLIER = 5;
+    private static final int DOPAMINE_DECAY_SPEED_MULTIPLIER = 2;
+    private static final int PODIK_RECOVERY_PENALTY_SECONDS = 300;
+    private static final int NAZAR_POD_DOPAMINE_BASE = 10;
+    private static final int NAZAR_POD_ADDICTION_BASE = 4;
+    private static final int DANILA_POD_DOPAMINE_BASE = 16;
+    private static final int DANILA_POD_ADDICTION_BASE = 8;
     private static final int HAPPINESS_BAR_MAX_SECONDS = 300;
     private static final int HAPPINESS_TO_DOPAMINE_PERCENT = 25;
     private static final int HAPPINESS_TO_DOPAMINE_SECONDS =
@@ -100,6 +111,10 @@ public final class DFcraft {
     public static final RegistryObject<Item> SPARK = ITEMS.register("sugar_spark", () -> new OctopusSugar(25, 8, 0));
     public static final RegistryObject<Item> WAVE = ITEMS.register("sugar_wave", () -> new OctopusSugar(40, 15, 1));
     public static final RegistryObject<Item> BLACK = ITEMS.register("sugar_black", () -> new OctopusSugar(60, 25, 2));
+    public static final RegistryObject<Item> NAZAR_POD = ITEMS.register("nazar_pod", () ->
+        new NazarPod(new Item.Properties().stacksTo(1).durability(6)));
+    public static final RegistryObject<Item> DANILA_POD = ITEMS.register("danila_pod", () ->
+        new DanilaPod(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> SURGE_PICKAXE = ITEMS.register("surge_pickaxe", () ->
         new PickaxeItem(Tiers.DIAMOND, new Item.Properties().attributes(PickaxeItem.createAttributes(Tiers.DIAMOND, 1, -2.8f))));
     public static final RegistryObject<Item> SURGE_AXE = ITEMS.register("surge_axe", () ->
@@ -176,10 +191,12 @@ public final class DFcraft {
 
     private static void addAddiction(CompoundTag s, int amount) {
         if (amount <= 0) return;
-        int total = s.getInt("addictionFraction") + amount * BAR_GAIN_MULTIPLIER;
-        int value = Math.min(100, s.getInt("addiction") + total / 2);
+        int increase = Math.min(100, amount * BAR_GAIN_MULTIPLIER);
+        int value = Math.min(100, Math.max(0, s.getInt("addiction")) + increase);
         s.putInt("addiction", value);
-        s.putInt("addictionFraction", value == 100 ? 0 : total % 2);
+        // Earlier builds stored a half-point remainder. The fivefold rule now
+        // produces whole percentage points, so discard only that obsolete fraction.
+        s.putInt("addictionFraction", 0);
     }
 
     private static int addToleratedDopamine(CompoundTag s, String source, int requested) {
@@ -206,6 +223,32 @@ public final class DFcraft {
         s.putInt(toleranceKey, Math.min(SOURCE_TOLERANCE_MAX, sourceTolerance + SOURCE_TOLERANCE_PER_REWARD));
         s.putLong(lastUseKey, now);
         return credited;
+    }
+
+    private record PodikReward(int dopamine, int addiction, int addictionTotal, boolean scalesActive) { }
+
+    /** Apply the same fivefold reward rule as other sources, with separate tolerance per podik. */
+    private static PodikReward applyPodikReward(CompoundTag s, String source, int dopamineBase, int addictionBase) {
+        if (s.getBoolean("freedom"))
+            return new PodikReward(0, 0, Math.clamp(s.getInt("addiction"), 0, 100), false);
+        int dopamineGained = addToleratedDopamine(s, source, dopamineBase);
+        int addictionBefore = Math.clamp(s.getInt("addiction"), 0, 100);
+        addAddiction(s, addictionBase);
+        int addictionNow = Math.clamp(s.getInt("addiction"), 0, 100);
+        int addictionGained = Math.max(0, addictionNow - addictionBefore);
+        s.putInt("sugarRecovery", PODIK_RECOVERY_PENALTY_SECONDS);
+        return new PodikReward(dopamineGained, addictionGained, addictionNow, true);
+    }
+
+    private static String podikRewardText(PodikReward reward) {
+        if (!reward.scalesActive()) return "После «Свободы?» шкалы не меняются.";
+        return "Дофамин +" + reward.dopamine() + "; зависимость +" + reward.addiction() + " п.п. (итого " +
+            reward.addictionTotal() + "%). Восстановление замедлено вдвое на 5 минут игрового времени.";
+    }
+
+    private static void podikNotice(ServerPlayer player, String text) {
+        message(player, text);
+        player.sendSystemMessage(Component.literal(text).withStyle(ChatFormatting.LIGHT_PURPLE));
     }
 
     private static void reward(ServerPlayer p, int dopamine, int addiction, int cooldown, boolean octopus, String source) {
@@ -389,24 +432,26 @@ public final class DFcraft {
         }
         if (muteUntil != 0) state.remove("doubleWhopperMuteUntilMs");
         if (state.getInt("doubleWhopperCooldown") > 0) {
-            long windowStart = state.getLong("doubleWhopperSpamWindowStartMs");
-            int attempts = state.getInt("doubleWhopperSpamAttempts");
-            if (attempts <= 0 || now < windowStart || now - windowStart >= DOUBLE_WHOPPER_SPAM_WINDOW_MS) {
-                windowStart = now;
-                attempts = 0;
+            long[] storedAttempts = state.getLongArray("doubleWhopperSpamTimesMs");
+            java.util.List<Long> recent = new java.util.ArrayList<>(DOUBLE_WHOPPER_SPAM_LIMIT);
+            int first = Math.max(0, storedAttempts.length - DOUBLE_WHOPPER_SPAM_LIMIT);
+            for (int i = first; i < storedAttempts.length; i++) {
+                long timestamp = storedAttempts[i];
+                if (timestamp <= now && now - timestamp < DOUBLE_WHOPPER_SPAM_WINDOW_MS) recent.add(timestamp);
             }
-            attempts++;
-            state.putLong("doubleWhopperSpamWindowStartMs", windowStart);
-            state.putInt("doubleWhopperSpamAttempts", attempts);
-            if (attempts >= DOUBLE_WHOPPER_SPAM_LIMIT) {
+            recent.add(now);
+            if (recent.size() >= DOUBLE_WHOPPER_SPAM_LIMIT) {
+                state.putLongArray("doubleWhopperSpamTimesMs", new long[0]);
                 state.putLong("doubleWhopperMuteUntilMs", now + DOUBLE_WHOPPER_MUTE_MS);
-                state.putInt("doubleWhopperSpamAttempts", 0);
                 String notice = "Мьют: 10 мин. · спам 8/8";
                 message(sender, notice);
                 sender.sendSystemMessage(Component.literal("Мьют в группе «дабл воперр» на 10 минут: 8 попыток за 30 секунд.")
                     .withStyle(ChatFormatting.RED));
             } else {
-                message(sender, "Подождите. Спам: " + attempts + "/" + DOUBLE_WHOPPER_SPAM_LIMIT);
+                long[] attempts = new long[recent.size()];
+                for (int i = 0; i < recent.size(); i++) attempts[i] = recent.get(i);
+                state.putLongArray("doubleWhopperSpamTimesMs", attempts);
+                message(sender, "Подождите. Спам: " + recent.size() + "/" + DOUBLE_WHOPPER_SPAM_LIMIT);
             }
             return 0;
         }
@@ -453,11 +498,11 @@ public final class DFcraft {
         s.putInt("octopusChatCooldown", 3);
         octopusLine(s, "Вы: " + text);
         String lower = text.toLowerCase(java.util.Locale.ROOT);
-        String reply = lower.contains("сахар") || lower.contains("куп") || lower.contains("цен")
+        String reply = lower.contains("наркот") || lower.contains("куп") || lower.contains("цен")
             ? "OCTOPUS: Загляните в магазин: доставка за алмазы. Осторожно, восстановление замедлится."
             : lower.contains("заряд") || lower.contains("дофамин")
-                ? "OCTOPUS: В телефоне доступен только магазин сахарочка."
-                : "OCTOPUS: Мы вас слышим. В магазине есть несколько вариантов сахарочка.";
+                ? "OCTOPUS: В телефоне доступен только магазин наркоты."
+                : "OCTOPUS: Мы вас слышим. В магазине есть несколько видов наркоты.";
         octopusLine(s, reply);
         return 1;
     }
@@ -580,9 +625,9 @@ public final class DFcraft {
             case "dota_other", "dota_mag", "dota_archer" -> playDotaRound(p, s, 1);
             case "octopus" -> {
                 if (s.getString("octopusChat").isEmpty())
-                    octopusLine(s, "OCTOPUS: Привет! В магазине есть несколько вариантов сахарочка.");
+                    octopusLine(s, "OCTOPUS: Привет! В магазине есть несколько видов наркоты.");
             }
-            case "shop" -> message(p, "Сахарочек даёт сильный заряд, но затрудняет восстановление.");
+            case "shop" -> message(p, "Наркота даёт сильный краткий заряд, но замедляет восстановление.");
             case "buy_spark", "buy_wave", "buy_black" -> {
                 if (s.getInt("order") != 0) { message(p, "Предыдущий заказ ещё не доставлен."); break; }
                 int type = action.equals("buy_spark") ? 1 : action.equals("buy_wave") ? 2 : 3;
@@ -643,6 +688,11 @@ public final class DFcraft {
         return finishCommand(p, doubleWhopperChat(p, text));
     }
 
+    private static int commandDanilaPod(ServerPlayer p) {
+        state(p).putString("phoneStatus", "");
+        return finishCommand(p, requestDanilaPod(p));
+    }
+
     @SubscribeEvent public void commands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("dfcraft")
                 .executes(c -> {
@@ -652,7 +702,7 @@ public final class DFcraft {
                 })
                 .then(Commands.literal("help").executes(c -> {
                     ServerPlayer p = c.getSource().getPlayerOrException();
-                    p.sendSystemMessage(Component.literal("Команды DFcraft: /dfcraft help, /dfcraft status, /dfcraft <действие>, /nazar, /octochat <текст>"));
+                    p.sendSystemMessage(Component.literal("Команды DFcraft: /dfcraft help, /dfcraft status, /dfcraft <действие>, /nazar, /octochat <текст>, /podik danila"));
                     return 1;
                 }))
                 .then(Commands.literal("status").executes(c -> {
@@ -670,6 +720,12 @@ public final class DFcraft {
                 .then(Commands.argument("message", StringArgumentType.greedyString())
                     .executes(c -> commandDoubleWhopperChat(c.getSource().getPlayerOrException(),
                         StringArgumentType.getString(c, "message")))));
+        event.getDispatcher().register(Commands.literal("podik")
+            .executes(c -> {
+                c.getSource().sendSuccess(() -> Component.literal("Используйте /podik danila, чтобы получить кремовый подик на 60 секунд."), false);
+                return 1;
+            })
+            .then(Commands.literal("danila").executes(c -> commandDanilaPod(c.getSource().getPlayerOrException()))));
     }
 
     @SubscribeEvent public void readFlyer(PlayerInteractEvent.RightClickBlock event) {
@@ -710,6 +766,7 @@ public final class DFcraft {
     @SubscribeEvent public void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
         CompoundTag s = state(p);
+        expireDanilaPod(p, s, false);
         if (!s.getBoolean("receivedPhone")) {
             if (p.getInventory().add(new ItemStack(PHONE.get()))) s.putBoolean("receivedPhone", true);
             else message(p, "Освободите место и войдите снова, чтобы получить телефон.");
@@ -754,6 +811,14 @@ public final class DFcraft {
                 s.putInt("spotifyLease", 0); s.putInt("lipstickLease", 0);
                 if (primarySpotify) { s.putString("session", ""); s.putInt("sessionTimer", 0); }
             }
+            clearOwnedEffects(dopamineEffects, player);
+            clearOwnedEffects(sparkEffects, player);
+            clearOwnedEffects(waveEffects, player);
+            clearOwnedEffects(blackEffects, player);
+            clearOwnedEffects(nazarPodEffects, player);
+            clearOwnedEffects(danilaPodEffects, player);
+            clearOwnedEffects(greyEffects, player);
+            clearOwnedEffects(lipstickEffects, player);
         }
         ServerBossEvent bar = bars.remove(id);
         ServerBossEvent dependency = addictionBars.remove(id);
@@ -858,7 +923,11 @@ public final class DFcraft {
     // Track the actual instances we added, so existing beacon, potion and mod effects
     // are not overwritten or removed. Weak keys do not retain disconnected players.
     private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> dopamineEffects = new java.util.WeakHashMap<>();
-    private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> happinessEffects = new java.util.WeakHashMap<>();
+    private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> sparkEffects = new java.util.WeakHashMap<>();
+    private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> waveEffects = new java.util.WeakHashMap<>();
+    private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> blackEffects = new java.util.WeakHashMap<>();
+    private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> nazarPodEffects = new java.util.WeakHashMap<>();
+    private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> danilaPodEffects = new java.util.WeakHashMap<>();
     private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> greyEffects = new java.util.WeakHashMap<>();
     private static final Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> lipstickEffects = new java.util.WeakHashMap<>();
 
@@ -894,15 +963,40 @@ public final class DFcraft {
         maintainEffect(greyEffects, player, MobEffects.MOVEMENT_SLOWDOWN, 6, 0);
     }
 
-    private static void applyHappinessEffects(ServerPlayer player, CompoundTag state) {
-        if (state.getInt("sugarVisionSeconds") <= 0) {
-            clearOwnedEffects(happinessEffects, player);
+    @SafeVarargs
+    private static void applyEffectSet(Map<ServerPlayer, Map<Holder<MobEffect>, MobEffectInstance>> owned,
+            ServerPlayer player, int remainingSeconds, Holder<MobEffect>... effects) {
+        if (remainingSeconds <= 0) {
+            clearOwnedEffects(owned, player);
             return;
         }
-        maintainEffect(happinessEffects, player, MobEffects.MOVEMENT_SPEED, 6, 0);
-        maintainEffect(happinessEffects, player, MobEffects.DIG_SPEED, 6, 0);
-        maintainEffect(happinessEffects, player, MobEffects.DAMAGE_BOOST, 6, 0);
-        maintainEffect(happinessEffects, player, MobEffects.NIGHT_VISION, 6, 0);
+        for (Holder<MobEffect> effect : effects) maintainEffect(owned, player, effect, 6, 0);
+    }
+
+    private static void applyHappinessEffects(ServerPlayer player, CompoundTag state) {
+        if (state.getInt("sugarVisionSeconds") <= 0) {
+            state.putInt("sparkEffectSeconds", 0);
+            state.putInt("waveEffectSeconds", 0);
+            state.putInt("blackEffectSeconds", 0);
+        }
+        applyEffectSet(sparkEffects, player, state.getInt("sparkEffectSeconds"),
+            MobEffects.MOVEMENT_SPEED, MobEffects.JUMP);
+        applyEffectSet(waveEffects, player, state.getInt("waveEffectSeconds"),
+            MobEffects.DIG_SPEED, MobEffects.NIGHT_VISION);
+        applyEffectSet(blackEffects, player, state.getInt("blackEffectSeconds"),
+            MobEffects.DAMAGE_BOOST, MobEffects.DAMAGE_RESISTANCE);
+    }
+
+    private static void applyNazarPodEffects(ServerPlayer player, CompoundTag state) {
+        applyEffectSet(nazarPodEffects, player, state.getInt("nazarPodSeconds"),
+            MobEffects.MOVEMENT_SPEED, MobEffects.JUMP);
+    }
+
+    private static void applyDanilaPodEffects(ServerPlayer player, CompoundTag state) {
+        boolean active = state.getBoolean("danilaPodSmoked") &&
+            state.getLong("danilaPodExpiresAtMs") > System.currentTimeMillis();
+        applyEffectSet(danilaPodEffects, player, active ? 1 : 0,
+            MobEffects.DAMAGE_RESISTANCE, MobEffects.NIGHT_VISION);
     }
 
     private static void applyDopamineEffects(ServerPlayer player, int dopamine) {
@@ -930,7 +1024,10 @@ public final class DFcraft {
     @SubscribeEvent public void tick(TickEvent.PlayerTickEvent.Post event) {
         if (!(event.player instanceof ServerPlayer p)) return;
         CompoundTag s = state(p);
+        expireDanilaPod(p, s, true);
         applyHappinessEffects(p, s);
+        applyNazarPodEffects(p, s);
+        applyDanilaPodEffects(p, s);
         if (!GreyWorld.inside(p)) trackWalking(p, s);
         else walking.remove(p.getUUID());
         int happiness = Math.clamp(s.getInt("sugarVisionSeconds"), 0, HAPPINESS_BAR_MAX_SECONDS);
@@ -980,7 +1077,7 @@ public final class DFcraft {
         }
         if (ticks % 20 != 0) return;
         applyDopamineEffects(p, s.getInt("dopamine"));
-        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "doubleWhopperCooldown", "octopusChatCooldown", "lipstickLease", "lipstickCooldown"})
+        for (String timer : new String[]{"cooldown", "restCooldown", "foodCooldown", "craftCooldown", "walkCooldown", "sugarCooldown", "sugarRecovery", "sugarConfirmTimer", "sparkEffectSeconds", "waveEffectSeconds", "blackEffectSeconds", "nazarPodSeconds", "doubleWhopperCooldown", "octopusChatCooldown", "lipstickLease", "lipstickCooldown"})
             if (s.getInt(timer) > 0) s.putInt(timer, s.getInt(timer) - 1);
         if (!s.getBoolean("freedom") && !s.getBoolean("diBargain") && !GreyWorld.inside(p) &&
             !NazarArena.inside(p) && hasPhone(p) && s.getInt("addiction") >= 25 && !s.getBoolean("storyAddictionNotice")) {
@@ -992,7 +1089,7 @@ public final class DFcraft {
             if (timer <= 0 && hasPhone(p)) {
                 String[] messages = {
                     "Мы знаем, что мир поблек. В нашем магазине есть то, что вернёт ему краски.",
-                    "Наш особый сахар уже ждёт вас. Закажите его в переписке с нами.",
+                    "Наш особый состав уже ждёт вас. Закажите его в переписке с нами.",
                     "Немного цвета никогда не помешает. Загляните в наш магазин."
                 };
                 String text = messages[Math.floorMod(s.getInt("octopusMessageIndex"), messages.length)];
@@ -1028,10 +1125,12 @@ public final class DFcraft {
             if (!s.getBoolean("happinessBarConverted") || s.getInt("sugarVisionSeconds") <= 0)
                 s.putInt("dopamine", 60);
         } else if (!spotifyPlaying) {
-            // 12 seconds per point at zero addiction, 3 seconds at full addiction.
-            // Without a phone, each drain event removes five points (5x the normal rate).
+            // About twice the former decay rate: 6 seconds per point at zero addiction, 2 at full addiction.
+            // Without a phone, each decay event still removes five points (5x the rate with a phone).
             int addiction = Math.clamp(s.getInt("addiction"), 0, 100);
-            int interval = s.getBoolean("diBargain") ? 12 : 12 - 9 * addiction / 100;
+            int originalInterval = s.getBoolean("diBargain") ? 12 : 12 - 9 * addiction / 100;
+            int interval = Math.max(1, (originalInterval + DOPAMINE_DECAY_SPEED_MULTIPLIER - 1) /
+                DOPAMINE_DECAY_SPEED_MULTIPLIER);
             int elapsed = s.getInt("dopamineDrainSeconds") + 1;
             if (elapsed >= interval) {
                 int loss = hasPhone(p) ? 1 : BAR_GAIN_MULTIPLIER;
@@ -1140,7 +1239,7 @@ public final class DFcraft {
                     if (!level.addFreshEntity(parcel)) continue;
                     s.putInt("order", 0);
                     String location = x + ", " + pos.getY() + ", " + z;
-                    String note = "OCTOPUS: Заказ оставлен неподалёку: " + location + " (" + level.dimension().location() + "). Ищите подсвеченный сахар.";
+                    String note = "OCTOPUS: Заказ оставлен неподалёку: " + location + " (" + level.dimension().location() + "). Ищите подсвеченную наркоту.";
                     message(p, "Заказ на координатах: " + location);
                     octopusLine(s, note);
                     p.sendSystemMessage(Component.literal(note));
@@ -1159,6 +1258,97 @@ public final class DFcraft {
         }
     }
 
+    private static final String DANILA_POD_TOKEN_TAG = "dfcraftDanilaToken";
+    private static final String DANILA_POD_OWNER_TAG = "dfcraftDanilaOwner";
+    private static final String DANILA_POD_EXPIRY_TAG = "dfcraftDanilaExpiry";
+    private static final String DANILA_POD_TOKEN_STATE = "danilaPodToken";
+    private static final String DANILA_POD_EXPIRY_STATE = "danilaPodExpiresAtMs";
+
+    private static CompoundTag danilaPodData(ItemStack stack) {
+        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+        return data == null ? new CompoundTag() : data.copyTag();
+    }
+
+    private static boolean matchesDanilaPod(ItemStack stack, UUID token) {
+        if (!stack.is(DANILA_POD.get())) return false;
+        if (token == null) return true;
+        CompoundTag data = danilaPodData(stack);
+        return data.hasUUID(DANILA_POD_TOKEN_TAG) && token.equals(data.getUUID(DANILA_POD_TOKEN_TAG));
+    }
+
+    private static void removeDanilaPodStacks(ServerPlayer player, UUID token) {
+        boolean changed = false;
+        for (int slot = 0; slot < player.getInventory().items.size(); slot++) {
+            if (!matchesDanilaPod(player.getInventory().items.get(slot), token)) continue;
+            player.getInventory().items.set(slot, ItemStack.EMPTY);
+            changed = true;
+        }
+        if (matchesDanilaPod(player.getOffhandItem(), token)) {
+            player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            changed = true;
+        }
+        if (matchesDanilaPod(player.containerMenu.getCarried(), token)) {
+            player.containerMenu.setCarried(ItemStack.EMPTY);
+            changed = true;
+        }
+        if (changed) {
+            player.getInventory().setChanged();
+            player.containerMenu.broadcastChanges();
+        }
+    }
+
+    private static boolean expireDanilaPod(ServerPlayer player, CompoundTag s, boolean notify) {
+        long expiresAt = s.getLong(DANILA_POD_EXPIRY_STATE);
+        if (expiresAt <= 0 || System.currentTimeMillis() < expiresAt) return false;
+        UUID token = s.hasUUID(DANILA_POD_TOKEN_STATE) ? s.getUUID(DANILA_POD_TOKEN_STATE) : null;
+        removeDanilaPodStacks(player, token);
+        s.remove(DANILA_POD_TOKEN_STATE);
+        s.remove(DANILA_POD_EXPIRY_STATE);
+        s.putBoolean("danilaPodSmoked", false);
+        clearOwnedEffects(danilaPodEffects, player);
+        if (notify) message(player, "Срок кремового «Подика Данила» истёк; предмет убран.");
+        return true;
+    }
+
+    private static int requestDanilaPod(ServerPlayer player) {
+        CompoundTag s = state(player);
+        long now = System.currentTimeMillis();
+        expireDanilaPod(player, s, false);
+        long activeExpiry = s.getLong(DANILA_POD_EXPIRY_STATE);
+        if (activeExpiry > now) {
+            long remaining = Math.max(1L, (activeExpiry - now + 999L) / 1000L);
+            message(player, "Подик Данила уже выдан; до окончания срока осталось " + remaining + " с.");
+            return 0;
+        }
+
+        // A stale or duplicated stack cannot become valid when another one is issued.
+        removeDanilaPodStacks(player, null);
+        UUID token = UUID.randomUUID();
+        long expiresAt = now + 60_000L;
+        ItemStack pod = new ItemStack(DANILA_POD.get());
+        CustomData.update(DataComponents.CUSTOM_DATA, pod, data -> {
+            data.putUUID(DANILA_POD_OWNER_TAG, player.getUUID());
+            data.putUUID(DANILA_POD_TOKEN_TAG, token);
+            data.putLong(DANILA_POD_EXPIRY_TAG, expiresAt);
+        });
+        if (!player.getInventory().add(pod)) {
+            message(player, "Освободите место в инвентаре, чтобы получить Подик Данила.");
+            return 0;
+        }
+        s.putUUID(DANILA_POD_TOKEN_STATE, token);
+        s.putLong(DANILA_POD_EXPIRY_STATE, expiresAt);
+        s.putBoolean("danilaPodSmoked", false);
+        message(player, "Вы получили кремовый «Подик Данила». Срок — 60 секунд с выдачи. Одно курение: до +80 дофамина и +40 п.п. зависимости, сопротивление I и ночное зрение до конца срока; восстановление замедлится вдвое на 5 минут.");
+        return 1;
+    }
+
+    private static void smokePod(ServerPlayer player) {
+        var level = (net.minecraft.server.level.ServerLevel)player.level();
+        level.sendParticles(ParticleTypes.SMOKE, player.getX(), player.getY() + 1.4, player.getZ(),
+            10, 0.18, 0.22, 0.18, 0.015);
+        player.playNotifySound(SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS, 0.2f, 1.25f);
+    }
+
     private static final class OctopusSugar extends Item {
         private final int dopamine;
         private final int addiction;
@@ -1169,19 +1359,28 @@ public final class DFcraft {
             this.addiction = addiction;
             this.kind = kind;
         }
+        @Override public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+            super.appendHoverText(stack, context, tooltip, flag);
+            String key = switch (kind) {
+                case 0 -> "item.dfcraft.sugar_spark.tooltip";
+                case 1 -> "item.dfcraft.sugar_wave.tooltip";
+                default -> "item.dfcraft.sugar_black.tooltip";
+            };
+            tooltip.add(Component.translatable(key));
+        }
         @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             ItemStack stack = player.getItemInHand(hand);
             if (!(player instanceof ServerPlayer p)) return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
             CompoundTag s = state(p);
-            if (GreyWorld.inside(p)) { message(p, "Сахарочек здесь не действует."); return InteractionResultHolder.fail(stack); }
+            if (GreyWorld.inside(p)) { message(p, "Наркота здесь не действует."); return InteractionResultHolder.fail(stack); }
             if (s.getInt("sugarCooldown") > 0) {
-                message(p, "Сахарочек пока нельзя использовать снова.");
+                message(p, "Наркоту пока нельзя использовать снова.");
                 return InteractionResultHolder.fail(stack);
             }
             if (s.getInt("sugarConfirmTimer") <= 0 || s.getInt("sugarConfirmKind") != kind + 1) {
                 s.putInt("sugarConfirmKind", kind + 1);
                 s.putInt("sugarConfirmTimer", 10);
-                message(p, "Сахарочек затруднит восстановление. Используйте ещё раз в течение 10 секунд для подтверждения.");
+                message(p, "Наркота затруднит восстановление. Используйте ещё раз в течение 10 секунд для подтверждения.");
                 return InteractionResultHolder.consume(stack);
             }
             s.putInt("sugarConfirmTimer", 0);
@@ -1190,17 +1389,124 @@ public final class DFcraft {
             addAddiction(s, addiction);
             s.putInt("sugarCooldown", 90);
             s.putInt("sugarRecovery", 300);
-            int happinessSeconds = switch (kind) {
-                case 0 -> 60;
-                case 1 -> 120;
-                default -> 300;
+
+            int boostedSeconds = switch (kind) {
+                case 0 -> 20 * BAR_GAIN_MULTIPLIER;
+                case 1 -> 30 * BAR_GAIN_MULTIPLIER;
+                default -> 60 * BAR_GAIN_MULTIPLIER;
             };
-            long boostedHappiness = (long)happinessSeconds * BAR_GAIN_MULTIPLIER;
-            int happiness = (int)Math.min(HAPPINESS_BAR_MAX_SECONDS, s.getInt("sugarVisionSeconds") + boostedHappiness);
+            int happiness = Math.clamp(s.getInt("sugarVisionSeconds"), 0, HAPPINESS_BAR_MAX_SECONDS);
+            happiness = Math.min(HAPPINESS_BAR_MAX_SECONDS, happiness + boostedSeconds);
             s.putInt("sugarVisionSeconds", happiness);
+            String effectTimer = switch (kind) {
+                case 0 -> "sparkEffectSeconds";
+                case 1 -> "waveEffectSeconds";
+                default -> "blackEffectSeconds";
+            };
+            s.putInt(effectTimer, Math.min(HAPPINESS_BAR_MAX_SECONDS,
+                Math.max(0, s.getInt(effectTimer)) + boostedSeconds));
             s.putBoolean("happinessBarConverted", false);
+            applyHappinessEffects(p, s);
             if (!p.getAbilities().instabuild) stack.shrink(1);
-            message(p, "Счастье: " + happiness + " из " + HAPPINESS_BAR_MAX_SECONDS + " секунд. Все эффекты действуют, пока шкала не опустеет.");
+            String effectName = switch (kind) {
+                case 0 -> "скорость и прыгучесть";
+                case 1 -> "спешка и ночное зрение";
+                default -> "сила и сопротивление";
+            };
+            message(p, "Счастье: " + happiness + " из " + HAPPINESS_BAR_MAX_SECONDS + " секунд. Эффект наркоты — " +
+                effectName + " на " + boostedSeconds + " с; он не прерывается при переключении шкалы.");
+            PhoneNetwork.sync(p);
+            return InteractionResultHolder.consume(stack);
+        }
+    }
+
+    private static final class NazarPod extends Item {
+        private NazarPod(Properties properties) { super(properties); }
+        @Override public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+            super.appendHoverText(stack, context, tooltip, flag);
+            tooltip.add(Component.translatable("item.dfcraft.nazar_pod.tooltip"));
+        }
+        @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+            ItemStack stack = player.getItemInHand(hand);
+            if (!(player instanceof ServerPlayer p)) return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+            if (GreyWorld.inside(p)) {
+                message(p, "Подик здесь не действует.");
+                return InteractionResultHolder.fail(stack);
+            }
+            CompoundTag s = state(p);
+            PodikReward reward = applyPodikReward(s, "nazar_pod", NAZAR_POD_DOPAMINE_BASE, NAZAR_POD_ADDICTION_BASE);
+            int seconds = Math.min(180, Math.max(0, s.getInt("nazarPodSeconds")) + 30);
+            s.putInt("nazarPodSeconds", seconds);
+            applyNazarPodEffects(p, s);
+            if (!p.getAbilities().instabuild)
+                stack.hurtAndBreak(1, p, hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
+            smokePod(p);
+            String notice = "Затяжка Подика Назара: скорость I и прыгучесть I ещё " + seconds + " с. " + podikRewardText(reward);
+            podikNotice(p, notice);
+            PhoneNetwork.sync(p);
+            return InteractionResultHolder.consume(stack);
+        }
+    }
+
+    private static final class DanilaPod extends Item {
+        private DanilaPod(Properties properties) { super(properties); }
+        @Override public boolean onEntityItemUpdate(ItemStack stack, net.minecraft.world.entity.item.ItemEntity entity) {
+            if (entity.level().isClientSide()) return false;
+            long expiresAt = danilaPodData(stack).getLong(DANILA_POD_EXPIRY_TAG);
+            if (expiresAt > 0 && expiresAt > System.currentTimeMillis()) return false;
+            entity.discard();
+            return true;
+        }
+        @Override public void inventoryTick(ItemStack stack, Level level, Entity entity, int slotId, boolean isSelected) {
+            super.inventoryTick(stack, level, entity, slotId, isSelected);
+            if (level.isClientSide() || !(entity instanceof ServerPlayer player)) return;
+            CompoundTag data = danilaPodData(stack);
+            CompoundTag s = state(player);
+            long expiresAt = data.getLong(DANILA_POD_EXPIRY_TAG);
+            boolean valid = data.hasUUID(DANILA_POD_OWNER_TAG) && player.getUUID().equals(data.getUUID(DANILA_POD_OWNER_TAG)) &&
+                data.hasUUID(DANILA_POD_TOKEN_TAG) && s.hasUUID(DANILA_POD_TOKEN_STATE) &&
+                data.getUUID(DANILA_POD_TOKEN_TAG).equals(s.getUUID(DANILA_POD_TOKEN_STATE)) &&
+                expiresAt == s.getLong(DANILA_POD_EXPIRY_STATE) && expiresAt > System.currentTimeMillis();
+            if (!valid) {
+                stack.shrink(stack.getCount());
+                player.getInventory().setChanged();
+            }
+        }
+        @Override public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+            super.appendHoverText(stack, context, tooltip, flag);
+            tooltip.add(Component.translatable("item.dfcraft.danila_pod.tooltip"));
+        }
+        @Override public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+            ItemStack stack = player.getItemInHand(hand);
+            if (!(player instanceof ServerPlayer p)) return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+            CompoundTag s = state(p);
+            if (GreyWorld.inside(p)) {
+                message(p, "Подик здесь не действует.");
+                return InteractionResultHolder.fail(stack);
+            }
+            if (expireDanilaPod(p, s, true)) return InteractionResultHolder.fail(stack);
+            CompoundTag data = danilaPodData(stack);
+            long now = System.currentTimeMillis();
+            boolean current = data.hasUUID(DANILA_POD_OWNER_TAG) && p.getUUID().equals(data.getUUID(DANILA_POD_OWNER_TAG)) &&
+                data.hasUUID(DANILA_POD_TOKEN_TAG) && s.hasUUID(DANILA_POD_TOKEN_STATE) &&
+                data.getUUID(DANILA_POD_TOKEN_TAG).equals(s.getUUID(DANILA_POD_TOKEN_STATE)) &&
+                data.getLong(DANILA_POD_EXPIRY_TAG) == s.getLong(DANILA_POD_EXPIRY_STATE) &&
+                data.getLong(DANILA_POD_EXPIRY_TAG) > now;
+            if (!current) {
+                message(p, "Этот Подик Данила просрочен или выдан другому игроку. Запросите новый через /podik danila.");
+                return InteractionResultHolder.fail(stack);
+            }
+            if (s.getBoolean("danilaPodSmoked")) {
+                message(p, "Этот Подик Данила уже раскурен; его срок всё равно истечёт через минуту после выдачи.");
+                return InteractionResultHolder.fail(stack);
+            }
+            PodikReward reward = applyPodikReward(s, "danila_pod", DANILA_POD_DOPAMINE_BASE, DANILA_POD_ADDICTION_BASE);
+            s.putBoolean("danilaPodSmoked", true);
+            applyDanilaPodEffects(p, s);
+            smokePod(p);
+            long remaining = Math.max(1L, (s.getLong(DANILA_POD_EXPIRY_STATE) - now + 999L) / 1000L);
+            String notice = "Подик Данила: сопротивление I и ночное зрение ещё " + remaining + " с. " + podikRewardText(reward);
+            podikNotice(p, notice);
             PhoneNetwork.sync(p);
             return InteractionResultHolder.consume(stack);
         }

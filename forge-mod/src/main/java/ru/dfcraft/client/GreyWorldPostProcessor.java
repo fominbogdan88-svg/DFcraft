@@ -13,7 +13,6 @@ import ru.dfcraft.ClientConfig;
 final class GreyWorldPostProcessor {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final ResourceLocation GREY = ResourceLocation.fromNamespaceAndPath("dfcraft", "shaders/post/grey_world.json");
-    private static final ResourceLocation COLOR = ResourceLocation.fromNamespaceAndPath("dfcraft", "shaders/post/color_world.json");
     private static final ResourceLocation DIMENSION = ResourceLocation.fromNamespaceAndPath("dfcraft", "grey_pit");
     private static PostChain chain;
     private static ResourceLocation loaded;
@@ -52,11 +51,11 @@ final class GreyWorldPostProcessor {
         boolean grey = mc.level.dimension().location().equals(DIMENSION);
         int dopamine = PhoneClientState.get().dopamine();
         boolean bargain = PhoneClientState.get().diBargain();
-        boolean sugar = PhoneClientState.get().sugarVision() && !grey;
+        boolean narcoticEffect = PhoneClientState.get().sugarVision() && !grey;
         boolean low = !grey && dopamine >= 0 && dopamine < 9;
-        ResourceLocation desired = sugar ? null : (bargain || grey || low) && ClientConfig.GREY_ENABLED.get() && ClientConfig.GREY_INTENSITY.get() > 0
-            ? GREY
-            : !grey && ClientConfig.COLOR_ENABLED.get() && dopamine > 75 ? COLOR : null;
+        boolean greyRequested = !narcoticEffect && (bargain || grey || low) &&
+            ClientConfig.GREY_ENABLED.get() && ClientConfig.GREY_INTENSITY.get() > 0;
+        ResourceLocation desired = greyRequested ? GREY : null;
         if (desired == null) {
             close();
             failed = null;
@@ -78,7 +77,7 @@ final class GreyWorldPostProcessor {
         int w = mc.getMainRenderTarget().width, h = mc.getMainRenderTarget().height;
         try {
             if (w != width || h != height) { chain.resize(w, h); width = w; height = h; }
-            float target = sugar ? 1f : bargain ? 1f : (grey || low) ? ClientConfig.GREY_INTENSITY.get().floatValue() : 1f;
+            float target = bargain ? 1f : ClientConfig.GREY_INTENSITY.get().floatValue();
             amount = Math.min(target, amount + 0.025f);
             chain.setUniform("Intensity", amount);
             chain.process(event.getPartialTick());

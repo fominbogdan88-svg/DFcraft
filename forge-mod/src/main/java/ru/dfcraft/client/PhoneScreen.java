@@ -73,7 +73,7 @@ public final class PhoneScreen extends Screen {
             case "Плюшки", "Топор", "Лопата" -> 0xffbb78ff;
             case "Spotify", "Включить", "Выключить", "Продолжить", "Пауза" -> 0xff1ed760;
             case "Стоп", "×" -> 0xffff579f;
-            case "OCTOPUS", "Магазин сахарочка", "Заказать" -> 0xff38e7bd;
+            case "OCTOPUS", "Магазин наркоты", "Заказать" -> 0xff38e7bd;
             default -> 0xff7187fa;
         };
         return addRenderableWidget(new NeonButton(label, x, y, w, accent, action));
@@ -151,7 +151,7 @@ public final class PhoneScreen extends Screen {
                     button("Меч",x+103,y+87,87, () -> send("surge_sword"));
                 }
                 case "octopus" -> {
-                    button("Магазин",x+10,y+107,180, () -> { send("shop"); go("shop"); });
+                    button("Магазин наркоты",x+10,y+107,180, () -> { send("shop"); go("shop"); });
                     input = new EditBox(font,x+10,y+140,120,20,Component.literal("Сообщение OCTOPUS"));
                     input.setMaxLength(160); addRenderableWidget(input);
                     button("→",x+135,y+140,55, () -> {
@@ -163,7 +163,7 @@ public final class PhoneScreen extends Screen {
                 case "shop" -> {
                     button("Искра · " + state.sparkPrice() + " алм.",x+10,y+54,180, () -> { send("buy_spark"); go("order"); });
                     button("Волна · " + state.wavePrice() + " алм.",x+10,y+79,180, () -> { send("buy_wave"); go("order"); });
-                    button("Чёрный · " + state.blackPrice() + " алм.",x+10,y+104,180, () -> { send("buy_black"); go("order"); });
+                    button("Чёрная · " + state.blackPrice() + " алм.",x+10,y+104,180, () -> { send("buy_black"); go("order"); });
                 }
                 case "order" -> {
                     button("Заказать",x+10,y+92,87, () -> { send("order_yes"); go("app"); });
@@ -238,7 +238,7 @@ public final class PhoneScreen extends Screen {
         } else if (page.equals("group") || page.equals("octopus")) {
             boolean octopus = page.equals("octopus");
             boolean group = page.equals("group");
-            if (group) g.drawString(font,"Киберпанк · до +5 дофамина",x+11,y+29,0xffffa8e8,false);
+            if (group) g.drawString(font,"До +25 дофамина за сообщение",x+11,y+29,0xffffa8e8,false);
             g.fill(x+9,y+(group ? 42 : 30),x+191,y+(octopus ? 101 : 135),0xff121d32);
             String conversation = octopus ? state.octopusChat().replace("ОКТОПУС:", "OCTOPUS:") : state.doubleWhopperChat();
             var styled = Component.empty();
@@ -288,7 +288,7 @@ public final class PhoneScreen extends Screen {
     private String pageTitle() { return switch(page) {
         case "group" -> "дабл воперр"; case "spotify" -> "Spotify"; case "adult" -> "18+"; case "dota" -> "Dota";
         case "admin" -> "Управление"; case "nazar" -> "Назар"; case "perks" -> "Плюшки";
-        case "octopus", "shop", "order" -> "OCTOPUS"; default -> "Приложение";
+        case "shop" -> "Магазин наркоты"; case "octopus", "order" -> "OCTOPUS"; default -> "Приложение";
     }; }
     @Override public void removed() {
         var mc = Minecraft.getInstance();

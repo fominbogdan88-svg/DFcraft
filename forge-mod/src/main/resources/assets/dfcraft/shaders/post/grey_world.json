@@ -1,7 +1,7 @@
 {
   "targets": ["swap"],
   "passes": [
-    {"name": "dfcraft:grey_world", "intarget": "minecraft:main", "outtarget": "swap", "uniforms": [{"name":"Intensity","values":[0.0]}]},
+    {"name": "dfcraft:grey_world", "intarget": "minecraft:main", "outtarget": "swap", "auxtargets": [{"name":"DiffuseDepthSampler","id":"minecraft:main:depth"}], "uniforms": [{"name":"Intensity","values":[0.0]}]},
     {"name": "blit", "intarget": "swap", "outtarget": "minecraft:main"}
   ]
 }

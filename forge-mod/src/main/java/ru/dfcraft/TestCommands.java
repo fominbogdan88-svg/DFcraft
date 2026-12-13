@@ -35,6 +35,7 @@ public final class TestCommands {
         s.remove("doubleWhopperMuteUntilMs");
         s.remove("doubleWhopperSpamWindowStartMs");
         s.remove("doubleWhopperSpamAttempts");
+        s.remove("doubleWhopperSpamTimesMs");
         s.remove("sessions");
         s.putString("session", ""); s.putInt("sessionTimer", 0);
         s.putBoolean("spotifyActive", false); s.putBoolean("spotifyPaused", false);
