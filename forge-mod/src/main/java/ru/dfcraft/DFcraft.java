@@ -168,28 +168,7 @@ public final class DFcraft {
             .title(Component.translatable("itemGroup.dfcraft"))
             .icon(() -> new ItemStack(BANANA.get()))
             .displayItems((parameters, output) -> {
-                output.accept(OCTOPUS_BANNER_ITEM.get());
-                output.accept(NAZAR_BADGE.get());
-                output.accept(PHONE.get());
-                output.accept(PHONE_GROWN_1.get());
-                output.accept(PHONE_GROWN_2.get());
-                output.accept(PHONE_GROWN_3.get());
-                output.accept(SPARK.get());
-                output.accept(WAVE.get());
-                output.accept(BLACK.get());
-                output.accept(NAZAR_POD.get());
-                output.accept(DANILA_POD.get());
-                output.accept(SHAWARMA.get());
-                output.accept(BANANA.get());
-                output.accept(SURGE_PICKAXE.get());
-                output.accept(SURGE_AXE.get());
-                output.accept(SURGE_SHOVEL.get());
-                output.accept(SURGE_HOE.get());
-                output.accept(SURGE_SWORD.get());
-                output.accept(SURGE_NETHERITE_PICKAXE.get());
-                output.accept(SURGE_NETHERITE_AXE.get());
-                output.accept(SURGE_NETHERITE_SHOVEL.get());
-                output.accept(SURGE_NETHERITE_SWORD.get());
+                for (Item item : allCustomItems()) output.accept(item);
             }).build());
     private static final Map<UUID, ServerBossEvent> bars = new HashMap<>();
     private static final Map<UUID, ServerBossEvent> addictionBars = new HashMap<>();
@@ -229,6 +208,16 @@ public final class DFcraft {
         event.put(MOMO.get(), KarinaEntity.attributes().build());
         event.put(SON.get(), SonEntity.attributes().build());
         event.put(MAMO.get(), MamoEntity.attributes().build());
+    }
+
+    static List<Item> allCustomItems() {
+        return List.of(OCTOPUS_BANNER_ITEM.get(), NAZAR_BADGE.get(), PHONE.get(),
+            PHONE_GROWN_1.get(), PHONE_GROWN_2.get(), PHONE_GROWN_3.get(),
+            SPARK.get(), WAVE.get(), BLACK.get(), NAZAR_POD.get(), DANILA_POD.get(),
+            SHAWARMA.get(), BANANA.get(), SURGE_PICKAXE.get(), SURGE_AXE.get(),
+            SURGE_SHOVEL.get(), SURGE_HOE.get(), SURGE_SWORD.get(),
+            SURGE_NETHERITE_PICKAXE.get(), SURGE_NETHERITE_AXE.get(),
+            SURGE_NETHERITE_SHOVEL.get(), SURGE_NETHERITE_SWORD.get());
     }
 
     static CompoundTag state(ServerPlayer p) {
@@ -2101,7 +2090,7 @@ public final class DFcraft {
 
     private static final class Shawarma extends Item {
         private Shawarma() {
-            super(new Item.Properties().food(new FoodProperties.Builder().nutrition(8).saturationModifier(0.8f).alwaysEat().build()));
+            super(new Item.Properties().food(new FoodProperties.Builder().nutrition(8).saturationModifier(0.8f).alwaysEdible().build()));
         }
         @Override public void appendHoverText(ItemStack stack, Item.TooltipContext context,
                                               List<Component> tooltip, TooltipFlag flag) {
@@ -2113,7 +2102,7 @@ public final class DFcraft {
     private static final class Banana extends Item {
         private Banana() {
             super(new Item.Properties().food(new FoodProperties.Builder()
-                .nutrition(20).saturationModifier(1.0f).alwaysEat().build()));
+                .nutrition(20).saturationModifier(1.0f).alwaysEdible().build()));
         }
         @Override public void appendHoverText(ItemStack stack, Item.TooltipContext context,
                                               List<Component> tooltip, TooltipFlag flag) {

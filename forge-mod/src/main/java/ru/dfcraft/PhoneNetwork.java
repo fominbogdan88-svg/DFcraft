@@ -91,8 +91,10 @@ public final class PhoneNetwork {
         CHANNEL.messageBuilder(AftermathCue.class, NetworkDirection.PLAY_TO_CLIENT)
             .encoder((msg, buf) -> buf.writeVarInt(msg.durationTicks()))
             .decoder(buf -> new AftermathCue(buf.readVarInt()))
-            .consumerMainThread((msg, ctx) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
-                () -> () -> ru.dfcraft.client.DiAftermath.start(msg.durationTicks())))
+            .consumerMainThread((msg, ctx) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+                if (msg.durationTicks() <= 0) ru.dfcraft.client.DiAftermath.stop();
+                else ru.dfcraft.client.DiAftermath.start(msg.durationTicks());
+            }))
             .add();
         CHANNEL.build();
     }
@@ -113,6 +115,9 @@ public final class PhoneNetwork {
     }
     static void startDiAftermath(ServerPlayer p, int durationTicks) {
         CHANNEL.send(new AftermathCue(Math.clamp(durationTicks, 1, 1_200)), PacketDistributor.PLAYER.with(p));
+    }
+    static void stopDiAftermath(ServerPlayer p) {
+        CHANNEL.send(new AftermathCue(0), PacketDistributor.PLAYER.with(p));
     }
     public static void sync(ServerPlayer p) {
         var s = DFcraft.state(p);

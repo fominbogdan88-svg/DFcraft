@@ -27,6 +27,14 @@ public final class DiAftermath {
 
     public static boolean active() { return remainingTicks > 0; }
 
+    public static void stop() {
+        remainingTicks = 0;
+        durationTicks = DEFAULT_DURATION_TICKS;
+        VideoFeed.closeAllForAftermath();
+        DotaVideoPlayer.stop();
+        SpotifyPlayer.stopAfterDi();
+    }
+
     /** 1.0 at the start, declining linearly to silence/black at the end. */
     public static float fadeVolume() {
         int remaining = remainingTicks;
@@ -67,11 +75,7 @@ public final class DiAftermath {
         }
         if (remainingTicks <= 0) return;
         remainingTicks--;
-        if (remainingTicks == 0) {
-            VideoFeed.closeAllForAftermath();
-            DotaVideoPlayer.stop();
-            SpotifyPlayer.stopAfterDi();
-        }
+        if (remainingTicks == 0) stop();
     }
 
     public static void render(GuiGraphics graphics) {
