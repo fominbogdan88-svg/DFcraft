@@ -17,9 +17,20 @@
   "item.dfcraft.surge_sword": "Меч заряда",
   "block.dfcraft.octopus_flyer": "Ковёр OCTOPUS",
   "item.dfcraft.nazar_badge": "Значок OCTOPUS",
+  "entity.dfcraft.momo_taxi": "Момо такси",
+  "entity.dfcraft.karina": "Карина",
   "item.dfcraft.surge_netherite_pickaxe": "Незеритовая кирка заряда",
   "item.dfcraft.surge_netherite_axe": "Незеритовый топор заряда",
   "item.dfcraft.surge_netherite_shovel": "Незеритовая лопата заряда",
   "item.dfcraft.surge_netherite_sword": "Незеритовый меч заряда",
-  "block.dfcraft.octopus_banner": "Баннер OCTOPUS"
+  "block.dfcraft.octopus_banner": "Баннер OCTOPUS",
+  "key.categories.dfcraft": "DFcraft",
+  "key.dfcraft.video_close": "Закрыть окно видео",
+  "key.dfcraft.video_skip": "Пропустить ролик или остановить YouTube",
+  "entity.dfcraft.nazar": "Батёк",
+  "hud.dfcraft.potassium": "K⁺ %1$s мг",
+  "hud.dfcraft.protein": "Белок %1$s г",
+  "tooltip.dfcraft.nutrition.protein": "Белок: %1$s г за порцию",
+  "tooltip.dfcraft.nutrition.potassium": "Калий (K⁺): %1$s мг за порцию",
+  "tooltip.dfcraft.nutrition.balance": "Изменение шкалы K⁺: %1$s мг за порцию"
 }

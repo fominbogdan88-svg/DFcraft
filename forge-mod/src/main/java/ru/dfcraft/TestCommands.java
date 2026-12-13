@@ -9,7 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
-/** Operator-only diagnostics. Normal game events remain server authoritative. */
+/** Owner-only diagnostics. Normal game events remain server authoritative. */
 public final class TestCommands {
     static int value(CommandSourceStack source, ServerPlayer player, String key, int amount, boolean add) {
         var state = DFcraft.state(player);
@@ -22,9 +22,21 @@ public final class TestCommands {
     }
     private static int status(CommandSourceStack source, ServerPlayer player) {
         var s = DFcraft.state(player);
+        MomoTaxiService.TaxiView taxi = MomoTaxiService.view(player);
+        String taxiStatus = taxi.active() ? ", Момо такси: X=" + taxi.x() + ", Z=" + taxi.z() : "";
         source.sendSuccess(() -> Component.literal(player.getGameProfile().getName() + ": дофамин " + s.getInt("dopamine") +
-            ", зависимость " + s.getInt("addiction") + ", просмотры " + s.getInt("views") +
-            ", задержка телефона " + s.getInt("cooldown") + " с"), false);
+            ", зависимость " + s.getInt("addiction") + ", белок " + NutritionSystem.proteinGrams(s) + " г, K⁺ " +
+            NutritionSystem.potassiumMg(s) + " мг, просмотры " + s.getInt("views") +
+            ", задержка телефона " + s.getInt("cooldown") + " с" + taxiStatus), false);
+        return 1;
+    }
+    private static int help(CommandSourceStack source) {
+        source.sendSuccess(() -> Component.literal("/dfcraft_admin dopamine set <0..100> [player]; /dfcraft_admin dopamine add <-100..100> [player]."), false);
+        source.sendSuccess(() -> Component.literal("/dfcraft_admin addiction set <0..100> [player]; /dfcraft_admin addiction add <-100..100> [player]."), false);
+        source.sendSuccess(() -> Component.literal("/dfcraft_admin views set <0..100> [player]; /dfcraft_admin views add <-100..100> [player]."), false);
+        source.sendSuccess(() -> Component.literal("Состояние: /dfcraft_admin status [player]; /dfcraft_admin reset_timers [player]; /dfcraft_admin phone."), false);
+        source.sendSuccess(() -> Component.literal("Выход/визуальный тест: /dfcraft_admin escape <player>; /dfcraft_admin lipstick_alert."), false);
+        source.sendSuccess(() -> Component.literal("Момо такси: /dfcraft_admin taxi <X> <Z>; /dfcraft_admin taxi_cancel."), false);
         return 1;
     }
     static int resetTimers(CommandSourceStack source, ServerPlayer player) {
@@ -46,6 +58,10 @@ public final class TestCommands {
     }
     private static int recoverPhone(CommandSourceStack source, ServerPlayer player) {
         var s = DFcraft.state(player);
+        if (s.getBoolean("freedom")) {
+            source.sendFailure(Component.literal("После «Свободы?» телефон больше не выдаётся."));
+            return 0;
+        }
         if (s.contains("lockedPhoneRecovery")) {
             source.sendFailure(Component.literal("Телефон уже ожидает возврата. Освободите ячейку инвентаря."));
             return 0;
@@ -67,6 +83,7 @@ public final class TestCommands {
 
     @SubscribeEvent public void register(RegisterCommandsEvent event) {
         var root = Commands.literal("dfcraft_admin").requires(OwnerAccess::allowed);
+        root.then(Commands.literal("help").executes(c -> help(c.getSource())));
         for (String key : new String[]{"dopamine", "addiction", "views"}) {
             var property = Commands.literal(key);
             for (String mode : new String[]{"set", "add"}) {
@@ -93,6 +110,19 @@ public final class TestCommands {
                 if (result == 0) result = NazarArena.emergencyEscape(target);
                 return result;
             })));
+        root.then(Commands.literal("lipstick_alert").executes(c -> {
+            ServerPlayer player = c.getSource().getPlayerOrException();
+            PhoneNetwork.lipstickAlert(player, 60);
+            c.getSource().sendSuccess(() -> Component.literal("Тест полноэкранного предупреждения LIPSTICK запущен на 3 секунды."), false);
+            return 1;
+        }));
+        root.then(Commands.literal("taxi")
+            .then(Commands.argument("x", IntegerArgumentType.integer(-29_999_984, 29_999_984))
+                .then(Commands.argument("z", IntegerArgumentType.integer(-29_999_984, 29_999_984)).executes(c ->
+                    MomoTaxiService.request(c.getSource().getPlayerOrException(),
+                        IntegerArgumentType.getInteger(c, "x"), IntegerArgumentType.getInteger(c, "z"))))));
+        root.then(Commands.literal("taxi_cancel").executes(c ->
+            MomoTaxiService.cancel(c.getSource().getPlayerOrException())));
         event.getDispatcher().register(root);
     }
 }

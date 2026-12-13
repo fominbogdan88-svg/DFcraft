@@ -17,9 +17,20 @@
   "item.dfcraft.surge_sword": "Surge Sword",
   "block.dfcraft.octopus_flyer": "OCTOPUS Carpet",
   "item.dfcraft.nazar_badge": "OCTOPUS Badge",
+  "entity.dfcraft.momo_taxi": "Momo Taxi",
+  "entity.dfcraft.karina": "Karina",
   "item.dfcraft.surge_netherite_pickaxe": "Netherite Surge Pickaxe",
   "item.dfcraft.surge_netherite_axe": "Netherite Surge Axe",
   "item.dfcraft.surge_netherite_shovel": "Netherite Surge Shovel",
   "item.dfcraft.surge_netherite_sword": "Netherite Surge Sword",
-  "block.dfcraft.octopus_banner": "OCTOPUS Banner"
+  "block.dfcraft.octopus_banner": "OCTOPUS Banner",
+  "key.categories.dfcraft": "DFcraft",
+  "key.dfcraft.video_close": "Close video window",
+  "key.dfcraft.video_skip": "Skip video or stop YouTube",
+  "entity.dfcraft.nazar": "Batyok",
+  "hud.dfcraft.potassium": "K⁺ %1$s mg",
+  "hud.dfcraft.protein": "Protein %1$s g",
+  "tooltip.dfcraft.nutrition.protein": "Protein: %1$s g per serving",
+  "tooltip.dfcraft.nutrition.potassium": "Potassium (K⁺): %1$s mg per serving",
+  "tooltip.dfcraft.nutrition.balance": "K⁺ meter change: %1$s mg per serving"
 }

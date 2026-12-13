@@ -9,7 +9,7 @@ description='''DFcraft prototype.'''
 [[dependencies.dfcraft]]
 modId="forge"
 mandatory=true
-versionRange="[52,)"
+versionRange="${forge_version_range}"
 ordering="NONE"
 side="BOTH"
 [[dependencies.dfcraft]]

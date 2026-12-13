@@ -47,15 +47,6 @@ public final class NazarArena {
         Entity e = level.getEntity(s.getUUID("nazarBoss"));
         return e instanceof NazarEntity n && n.isAlive() ? n : null;
     }
-    static boolean hasActiveEncounter(ServerPlayer p) {
-        ServerLevel arena = p.getServer().getLevel(DIMENSION);
-        if (arena == null) return false;
-        for (ServerPlayer candidate : p.getServer().getPlayerList().getPlayers()) {
-            CompoundTag state = DFcraft.state(candidate);
-            if (state.getBoolean("nazarActive") && inside(candidate) && boss(arena, state) != null) return true;
-        }
-        return false;
-    }
     static void offer(ServerPlayer p) {
         CompoundTag s = DFcraft.state(p);
         if (GreyWorld.inside(p) || inside(p) || s.getBoolean("nazarActive")) { say(p, "Встреча сейчас недоступна."); return; }
@@ -64,8 +55,8 @@ public final class NazarArena {
             say(p, "◼ OCTOPUS: первая встреча состоится автоматически после минуты в обычном мире.");
             return;
         }
-        p.sendSystemMessage(Component.literal("◼ OCTOPUS: посетить закрытый офис? ").append(Component.literal("[Начать встречу]")
-            .withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/nazar start")))));
+        p.sendSystemMessage(Component.literal("◼ OCTOPUS: посетить закрытый офис? ").append(Component.literal("[Начать встречу с Батёком]")
+            .withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/batyok start")))));
     }
     private static void build(ServerLevel level, UUID host) {
         for (int x = 0; x <= 26; x++) for (int z = 0; z <= 18; z++) for (int y = 64; y <= 70; y++) {
@@ -93,8 +84,8 @@ public final class NazarArena {
             return false;
         }
         p.playNotifySound(SoundEvents.ENDERMAN_STARE, SoundSource.AMBIENT, .45f, .7f);
-        say(p, "В офисе видны три кафедры с записями Назара. ПКМ — прочитать.");
-        say(p, "Назар: Ты думал, что выбирал сам? Мы показывали тебе то, что ты хотел увидеть.");
+        say(p, "В офисе видны три кафедры с записями Батёка. ПКМ — прочитать.");
+        say(p, "Батёк: Ты думал, что выбирал сам? Мы показывали тебе то, что ты хотел увидеть.");
         say(p, "Вы в офисе OCTOPUS. Во второй фазе отключите три экрана, в третьей — центральный.");
         return true;
     }
@@ -133,7 +124,7 @@ public final class NazarArena {
         PhoneNetwork.sync(p);
         for (ServerPlayer other : p.getServer().getPlayerList().getPlayers()) {
             if (other == p) continue;
-            other.sendSystemMessage(Component.literal(p.getGameProfile().getName()+" участвует в бою с Назаром. Присоединиться: /nazar join " + p.getGameProfile().getName()));
+            other.sendSystemMessage(Component.literal(p.getGameProfile().getName()+" участвует в бою с Батёком. Присоединиться: /batyok join " + p.getGameProfile().getName()));
             PhoneNetwork.sync(other);
         }
         return 1;
@@ -146,7 +137,7 @@ public final class NazarArena {
         CompoundTag h = DFcraft.state(host);
         ServerLevel arena = p.getServer().getLevel(DIMENSION);
         if (arena == null || !h.getBoolean("nazarActive") || !inside(host) || !h.hasUUID("nazarHost")) {
-            say(p, "У этого игрока нет активной встречи с Назаром."); return 0;
+            say(p, "У этого игрока нет активной встречи с Батёком."); return 0;
         }
         NazarEntity n = boss(arena,h);
         if (n == null) { say(p, "Встреча уже завершилась."); return 0; }
@@ -176,10 +167,10 @@ public final class NazarArena {
             s.putBoolean("nazarBadgeGranted",true);
             var badge = DFcraft.NAZAR_BADGE.get().getDefaultInstance();
             if (!p.getInventory().add(badge)) p.drop(badge,false);
-            say(p,"Назар побеждён. Значок OCTOPUS — ваш.");
+            say(p,"Батёк побеждён. Значок OCTOPUS — ваш.");
             if (!s.getBoolean("storyNazarVictory")) {
                 s.putBoolean("storyNazarVictory", true);
-                DFcraft.storyOctopus(p, "Назар ошибался. Мы не хотим тебя удерживать. Мы просто знаем, что тебе ещё понадобится помощь.");
+                DFcraft.storyOctopus(p, "Батёк ошибался. Мы не хотим тебя удерживать. Мы просто знаем, что тебе ещё понадобится помощь.");
             }
         } else if (!victory) say(p,"Встреча закончена. Вы вернулись обратно.");
         PhoneNetwork.sync(p);
@@ -189,19 +180,25 @@ public final class NazarArena {
         if (!DFcraft.state(p).getBoolean("nazarActive")) return 0;
         return goBack(p, false) ? 1 : 0;
     }
-    @SubscribeEvent public void commands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("nazar")
+    private static void registerEncounterCommand(RegisterCommandsEvent event, String literal) {
+        event.getDispatcher().register(Commands.literal(literal)
             .executes(c -> {
                 ServerPlayer p = c.getSource().getPlayerOrException();
                 if (DFcraft.state(p).getBoolean("nazarAutoEncountered"))
-                    say(p, "Используйте /nazar start для повторной встречи или /nazar join <ник> для входа в существующую.");
+                    say(p, "Используйте /batyok start для повторной встречи или /batyok join <ник> для входа в существующую.");
                 else
-                    say(p, "Первая встреча начнётся автоматически после минуты в обычном мире; используйте /nazar join <ник>, чтобы присоединиться к активной.");
+                    say(p, "Первая встреча с Батёком начнётся автоматически после минуты в обычном мире; используйте /batyok join <ник>, чтобы присоединиться к активной.");
                 return 1;
             })
             .then(Commands.literal("start").executes(c -> start(c.getSource().getPlayerOrException())))
             .then(Commands.literal("join").then(Commands.argument("host",EntityArgument.player())
                 .executes(c -> join(c.getSource().getPlayerOrException(),EntityArgument.getPlayer(c,"host"))))));
+    }
+
+    @SubscribeEvent public void commands(RegisterCommandsEvent event) {
+        registerEncounterCommand(event, "batyok");
+        // Keep the old root command so existing players and scripts continue to work.
+        registerEncounterCommand(event, "nazar");
     }
     @SubscribeEvent public void use(PlayerInteractEvent.RightClickBlock event) {
         if (!(event.getEntity() instanceof ServerPlayer p) || !inside(p) || event.getHand()!=InteractionHand.MAIN_HAND) return;
@@ -211,9 +208,9 @@ public final class NazarArena {
         UUID host=s.getUUID("nazarHost");
         int[][] notePositions = {{3,8},{13,12},{23,8}};
         String[] notes = {
-            "Запись Назара 1: OCTOPUS начинался как проект помощи. Мы хотели, чтобы никто больше не чувствовал пустоты.",
-            "Запись Назара 2: Чем дольше человек пользуется телефоном, тем больше ему нужно. Некоторые называют это зависимостью. Нам сказали называть это заботой.",
-            "Запись Назара 3: Ди не работает на нас. Он приходит, когда всё заканчивается. Руководство боится, что он однажды отпустит их всех."
+            "Запись Батёка 1: OCTOPUS начинался как проект помощи. Мы хотели, чтобы никто больше не чувствовал пустоты.",
+            "Запись Батёка 2: Чем дольше человек пользуется телефоном, тем больше ему нужно. Некоторые называют это зависимостью. Нам сказали называть это заботой.",
+            "Запись Батёка 3: Ди не работает на нас. Он приходит, когда всё заканчивается. Руководство боится, что он однажды отпустит их всех."
         };
         for (int i = 0; i < notePositions.length; i++) {
             BlockPos note = pos(host, notePositions[i][0], 65, notePositions[i][1]);
@@ -235,7 +232,7 @@ public final class NazarArena {
                     n.setScreenMask(n.screenMask()|bit);
                     ((ServerLevel)p.level()).setBlockAndUpdate(screen,Blocks.GRAY_CONCRETE.defaultBlockState());
                     say(p,"Экран отключён (" + Integer.bitCount(n.screenMask()) + "/3).");
-                    if (n.screenMask() == 7) say(p,"Щит временно снят — атакуйте Назара!");
+                    if (n.screenMask() == 7) say(p,"Щит временно снят — атакуйте Батёка!");
                     return;
                 }
             }
@@ -245,7 +242,7 @@ public final class NazarArena {
             n.getHealth()<=n.getMaxHealth()/3f && !n.finalScreen()) {
             n.setFinalScreen();
             ((ServerLevel)p.level()).setBlockAndUpdate(last,Blocks.GRAY_CONCRETE.defaultBlockState());
-            say(p,"Щит Назара снят.");
+            say(p,"Щит Батёка снят.");
         }
     }
     @SubscribeEvent public void breakBlock(BlockEvent.BreakEvent e) { if(e.getPlayer() instanceof ServerPlayer p && inside(p)) e.setCanceled(true); }
@@ -277,7 +274,7 @@ public final class NazarArena {
                 int elapsed = s.getInt("nazarAutoSeconds") + 1;
                 s.putInt("nazarAutoSeconds", elapsed);
                 if (elapsed == 1) say(p, "OCTOPUS: Мы давно наблюдаем за вами. Скоро состоится встреча.");
-                if (elapsed == 50) say(p, "OCTOPUS: Приготовьтесь. Назар уже ждёт вас.");
+                if (elapsed == 50) say(p, "OCTOPUS: Приготовьтесь. Батёк уже ждёт вас.");
                 if (elapsed >= 60) {
                     if (start(p, true) != 1) s.putInt("nazarAutoSeconds", 45);
                 }
