@@ -18,7 +18,6 @@ import javax.sound.sampled.DataLine;
 import javax.sound.sampled.SourceDataLine;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
@@ -56,7 +55,6 @@ public final class DotaVideoPlayer {
 
     private static DynamicTexture texture;
     private static NativeImage textureImage;
-    private static ByteBuffer textureBuffer;
     private static long uploadedSequence = -1;
 
     private DotaVideoPlayer() { }
@@ -430,14 +428,23 @@ public final class DotaVideoPlayer {
                 textureImage = new NativeImage(NativeImage.Format.RGBA, FRAME_WIDTH, FRAME_HEIGHT, false);
                 texture = new DynamicTexture(textureImage);
                 mc.getTextureManager().register(TEXTURE_ID, texture);
-                textureBuffer = ByteBuffer.allocateDirect(FRAME_BYTES);
             }
-            textureBuffer.clear();
-            textureBuffer.put(frame);
-            textureBuffer.flip();
-            textureImage.copyFrom(textureBuffer);
+            copyRgbaFrame(frame, textureImage);
             texture.upload();
             uploadedSequence = sequence;
+        }
+    }
+
+    private static void copyRgbaFrame(byte[] frame, NativeImage image) {
+        int offset = 0;
+        for (int y = 0; y < FRAME_HEIGHT; y++) {
+            for (int x = 0; x < FRAME_WIDTH; x++) {
+                int red = frame[offset++] & 0xff;
+                int green = frame[offset++] & 0xff;
+                int blue = frame[offset++] & 0xff;
+                int alpha = frame[offset++] & 0xff;
+                image.setPixelRGBA(x, y, alpha << 24 | blue << 16 | green << 8 | red);
+            }
         }
     }
 

@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.HumanoidModel;
-import net.minecraft.client.model.ModelPart;
+import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
@@ -56,7 +56,7 @@ public final class PhArmPoseRender {
         pose.pushPose();
         try {
             VertexConsumer skin = event.getMultiBufferSource().getBuffer(
-                RenderType.entityCutoutNoCull(player.getSkinTextureLocation()));
+                RenderType.entityCutoutNoCull(player.getSkin().texture()));
             arm.render(pose, skin, event.getPackedLight(), OverlayTexture.NO_OVERLAY);
             sleeve.render(pose, skin, event.getPackedLight(), OverlayTexture.NO_OVERLAY);
         } finally {
