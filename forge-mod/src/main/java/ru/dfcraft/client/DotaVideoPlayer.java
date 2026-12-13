@@ -21,27 +21,28 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
+import java.util.zip.ZipInputStream;
 
-/** Independent full-screen Dota replay; it does not stop TikTok, YouTube, or Spotify. */
+/** Independent full-screen Dota replay using bundled clips or optional local overrides. */
 @Mod.EventBusSubscriber(modid = DFcraft.ID, value = Dist.CLIENT)
 public final class DotaVideoPlayer {
-    private static final int FRAME_WIDTH = 640;
-    private static final int FRAME_HEIGHT = 360;
+    private static final int FRAME_WIDTH = BundledVideos.FRAME_WIDTH;
+    private static final int FRAME_HEIGHT = BundledVideos.FRAME_HEIGHT;
     private static final int FRAME_BYTES = FRAME_WIDTH * FRAME_HEIGHT * 4;
     private static final int VIDEO_FPS = 20;
     private static final ResourceLocation TEXTURE_ID = ResourceLocation.fromNamespaceAndPath(DFcraft.ID, "dota_replay_video");
-    private static final List<String> VIDEO_IDS = BundledVideos.CLIP_IDS;
     private static final AtomicLong FRAME_SEQUENCE = new AtomicLong();
     private static final Object FRAME_LOCK = new Object();
     private static final Object PROCESS_LOCK = new Object();
     private static final ArrayDeque<byte[]> FRAME_POOL = new ArrayDeque<>(3);
+    private static final VideoAudioPlayer VIDEO_AUDIO = VideoAudioPlayer.create();
 
     private static volatile boolean active;
     private static volatile int generation;
@@ -56,79 +57,80 @@ public final class DotaVideoPlayer {
 
     private DotaVideoPlayer() { }
 
-    /** Start the server-selected local replay, falling back to the other listed file if it is absent. */
+    /** Start the selected bundled replay, honoring an optional local override when FFmpeg is available. */
     public static void start(int preferredClip) {
         if (active) stop();
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null) return;
 
-        Path folder = mc.gameDirectory.toPath().resolve("config").resolve("dfcraft").resolve("videos");
-        List<Path> clips;
-        try {
-            installBundledClips(folder);
-            clips = findListedClips(folder);
-        } catch (IOException exception) {
-            showNotice("Не удалось прочитать config/dfcraft/videos.");
-            return;
-        }
+        List<BundledVideos.Clip> clips = BundledVideos.all();
         if (clips.isEmpty()) {
-            showNotice("Не найдены видео для повтора Dota в config/dfcraft/videos.");
-            return;
-        }
-        if (!MediaTools.commandAvailable("ffmpeg")) {
-            showNotice(MediaTools.installHint(false));
+            showNotice("В ресурсах мода не найдены видео для повтора Dota.");
             return;
         }
 
-        Path file = clips.get(Math.floorMod(preferredClip, clips.size()));
+        BundledVideos.Clip clip = clips.get(Math.floorMod(preferredClip, clips.size()));
+        Path localOverride = findLocalOverride(mc.gameDirectory.toPath().resolve("config").resolve("dfcraft").resolve("videos"), clip.id());
+        if (localOverride != null && !MediaTools.commandAvailable("ffmpeg")) localOverride = null;
         generation++;
         int run = generation;
         active = true;
         clearLatestFrame();
+        mc.execute(VIDEO_AUDIO::stop);
         PhoneScreen.closeForDotaVideo();
-        Thread worker = new Thread(() -> play(run, file), "DFcraft-dota-replay");
+        Path selectedLocalFile = localOverride;
+        Thread worker = new Thread(() -> play(run, clip, selectedLocalFile), "DFcraft-dota-replay");
         worker.setDaemon(true);
         worker.start();
     }
 
-    private static List<Path> findListedClips(Path folder) throws IOException {
-        if (!Files.isDirectory(folder)) return List.of();
+    private static Path findLocalOverride(Path folder, String clipId) {
+        if (!Files.isDirectory(folder)) return null;
         try (Stream<Path> files = Files.walk(folder)) {
-            List<Path> allFiles = files.filter(VideoFeed::isVideoFile)
+            return files.filter(VideoFeed::isVideoFile)
+                .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).startsWith(clipId))
                 .sorted(Comparator.comparing(path -> path.toString().toLowerCase(Locale.ROOT)))
-                .toList();
-            List<Path> matches = new ArrayList<>(VIDEO_IDS.size());
-            for (String id : VIDEO_IDS) {
-                allFiles.stream()
-                    .filter(path -> path.getFileName().toString().toLowerCase(Locale.ROOT).startsWith(id))
-                    .findFirst()
-                    .ifPresent(matches::add);
-            }
-            return List.copyOf(matches);
+                .findFirst().orElse(null);
+        } catch (IOException exception) {
+            return null;
         }
     }
 
-    private static void installBundledClips(Path folder) throws IOException {
-        BundledVideos.installAll(folder);
-    }
-
-    private static void play(int run, Path file) {
+    private static void play(int run, BundledVideos.Clip clip, Path localFile) {
         String notice = null;
         try {
-            if (!playClip(run, file)) notice = "Не удалось воспроизвести локальный повтор Dota.";
+            boolean played;
+            if (localFile == null) {
+                played = playClip(run, clip);
+            } else {
+                try {
+                    played = playLocalClip(run, localFile);
+                } catch (IOException exception) {
+                    played = false;
+                }
+                if (!played && isCurrent(run)) {
+                    clearLatestFrame();
+                    played = playClip(run, clip);
+                    if (played) notice = "Локальный повтор недоступен; запущено встроенное видео Dota.";
+                }
+            }
+            if (!played && isCurrent(run) && notice == null)
+                notice = "Не удалось воспроизвести повтор Dota.";
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         } catch (IOException exception) {
-            notice = MediaTools.commandAvailable("ffmpeg")
-                ? "Не удалось прочитать повтор Dota; проверьте файл и поддерживаемый FFmpeg формат."
-                : MediaTools.installHint(false);
+            notice = localFile == null
+                ? "Не удалось прочитать встроенный повтор Dota из ресурсов мода."
+                : "Не удалось прочитать локальный повтор Dota.";
         } catch (Exception exception) {
-            notice = "Не удалось воспроизвести повтор Dota; проверьте файл и поддержку его формата FFmpeg.";
+            notice = "Ошибка встроенного повтора Dota.";
         } finally {
             String finalNotice = notice;
             Minecraft.getInstance().execute(() -> {
                 if (generation != run) return;
                 active = false;
+                stopProcesses();
+                VIDEO_AUDIO.stop();
                 clearLatestFrameIfCurrent(run);
                 if (finalNotice != null && Minecraft.getInstance().player != null)
                     Minecraft.getInstance().player.displayClientMessage(Component.literal(finalNotice), true);
@@ -136,7 +138,37 @@ public final class DotaVideoPlayer {
         }
     }
 
-    private static boolean playClip(int run, Path file) throws IOException, InterruptedException {
+    private static boolean playClip(int run, BundledVideos.Clip clip) throws IOException, InterruptedException {
+        long frameDeadline = System.nanoTime();
+        byte[] frame = acquireFrame();
+        try (ZipInputStream archive = BundledVideos.openFrames(clip)) {
+            for (int frameIndex = 0; frameIndex < clip.frameCount(); frameIndex++) {
+                if (!isCurrent(run)) return false;
+                if (!BundledVideos.readNextFrame(archive, frame)) return false;
+
+                if (frameIndex > 0) {
+                    long frameInterval = Math.round(1_000_000_000.0 / clip.fps() / DiAftermath.playbackSpeed());
+                    frameDeadline += frameInterval;
+                    sleepUntilFrame(run, frameDeadline);
+                    if (!isCurrent(run)) return false;
+                }
+
+                boolean published = publishFrame(run, frame);
+                frame = null;
+                if (!published) return false;
+                if (frameIndex == 0) {
+                    startAudioOnClientThread(run, clip);
+                    frameDeadline = System.nanoTime();
+                }
+                if (frameIndex + 1 < clip.frameCount()) frame = acquireFrame();
+            }
+        } finally {
+            if (frame != null) recycleFrame(frame);
+        }
+        return isCurrent(run);
+    }
+
+    private static boolean playLocalClip(int run, Path file) throws IOException, InterruptedException {
         Process video = null;
         Process audio = null;
         Thread audioThread = null;
@@ -147,21 +179,17 @@ public final class DotaVideoPlayer {
                     ":force_original_aspect_ratio=decrease,pad=" + FRAME_WIDTH + ":" + FRAME_HEIGHT +
                     ":(ow-iw)/2:(oh-ih)/2,format=rgba",
                 "-f", "rawvideo", "-pix_fmt", "rgba", "pipe:1");
-            video = new ProcessBuilder(videoCommand)
-                .redirectError(ProcessBuilder.Redirect.DISCARD)
-                .start();
+            video = new ProcessBuilder(videoCommand).redirectError(ProcessBuilder.Redirect.DISCARD).start();
             if (!attachProcess(run, video, true)) return false;
 
             List<String> audioCommand = List.of(MediaTools.executable("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
                 "-re", "-i", file.toString(), "-map", "0:a:0?", "-vn", "-sn", "-dn", "-ac", "2", "-ar", "44100",
                 "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1");
             try {
-                audio = new ProcessBuilder(audioCommand)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .start();
+                audio = new ProcessBuilder(audioCommand).redirectError(ProcessBuilder.Redirect.DISCARD).start();
                 if (attachProcess(run, audio, false)) {
                     Process audioForThread = audio;
-                    audioThread = new Thread(() -> streamAudio(run, audioForThread), "DFcraft-dota-replay-audio");
+                    audioThread = new Thread(() -> streamAudio(run, audioForThread), "DFcraft-dota-local-audio");
                     audioThread.setDaemon(true);
                     audioThread.start();
                 } else {
@@ -169,13 +197,24 @@ public final class DotaVideoPlayer {
                 }
             } catch (IOException ignored) { }
 
-            byte[] frame;
-            while (isCurrent(run) && (frame = readFrame(video.getInputStream())) != null) {
-                long frameDelay = DiAftermath.frameDelayMillis();
-                if (frameDelay > 0) Thread.sleep(frameDelay);
-                if (!publishFrame(run, frame)) return false;
+            InputStream frames = video.getInputStream();
+            while (isCurrent(run)) {
+                byte[] frame = readFrame(frames);
+                if (frame == null) break;
+                boolean handedOff = false;
+                boolean published;
+                try {
+                    long delay = DiAftermath.frameDelayMillis();
+                    if (delay > 0) Thread.sleep(delay);
+                    published = publishFrame(run, frame);
+                    handedOff = true;
+                } finally {
+                    if (!handedOff) recycleFrame(frame);
+                }
+                if (!published) return false;
             }
             if (!isCurrent(run)) return false;
+
             int exitCode = waitForProcess(video, 3);
             if (audio != null && audioThread != null) {
                 audioThread.join(2_000L);
@@ -197,9 +236,7 @@ public final class DotaVideoPlayer {
     }
 
     private static byte[] readFrame(InputStream input) throws IOException {
-        byte[] frame;
-        synchronized (FRAME_LOCK) { frame = FRAME_POOL.pollFirst(); }
-        if (frame == null) frame = new byte[FRAME_BYTES];
+        byte[] frame = acquireFrame();
         int offset = 0;
         try {
             while (offset < frame.length) {
@@ -216,47 +253,6 @@ public final class DotaVideoPlayer {
             throw exception;
         }
     }
-
-    private static boolean publishFrame(int run, byte[] frame) {
-        synchronized (FRAME_LOCK) {
-            if (!isCurrent(run)) {
-                recycleFrameLocked(frame);
-                return false;
-            }
-            byte[] previous = latestFrame;
-            latestFrame = frame;
-            if (previous != null && previous != frame) recycleFrameLocked(previous);
-            FRAME_SEQUENCE.incrementAndGet();
-            return true;
-        }
-    }
-
-    private static void recycleFrame(byte[] frame) {
-        synchronized (FRAME_LOCK) { recycleFrameLocked(frame); }
-    }
-
-    private static void recycleFrameLocked(byte[] frame) {
-        if (frame != null && frame != latestFrame && FRAME_POOL.size() < 3) FRAME_POOL.addLast(frame);
-    }
-
-    private static void clearLatestFrame() {
-        synchronized (FRAME_LOCK) {
-            byte[] previous = latestFrame;
-            latestFrame = null;
-            recycleFrameLocked(previous);
-        }
-    }
-
-    private static void clearLatestFrameIfCurrent(int run) {
-        synchronized (FRAME_LOCK) {
-            if (generation != run) return;
-            byte[] previous = latestFrame;
-            latestFrame = null;
-            recycleFrameLocked(previous);
-        }
-    }
-
-    private static boolean isCurrent(int run) { return active && generation == run; }
 
     private static boolean attachProcess(int run, Process process, boolean video) {
         synchronized (PROCESS_LOCK) {
@@ -302,9 +298,7 @@ public final class DotaVideoPlayer {
                     int aligned = total - total % 4;
                     boolean slow = DiAftermath.active();
                     byte[] output = slow ? stretchedBuffer : buffer;
-                    int outputLength = slow
-                        ? DiAftermath.transformPcm16Stereo(buffer, aligned, stretchedBuffer)
-                        : aligned;
+                    int outputLength = slow ? DiAftermath.transformPcm16Stereo(buffer, aligned, stretchedBuffer) : aligned;
                     int offset = 0;
                     while (offset < outputLength && isCurrent(run)) {
                         int written = line.write(output, offset, outputLength - offset);
@@ -316,7 +310,7 @@ public final class DotaVideoPlayer {
                 }
             }
             if (isCurrent(run)) line.drain();
-        } catch (Exception exception) {
+        } catch (Exception ignored) {
             process.destroyForcibly();
         } finally {
             if (line != null) closeLine(line);
@@ -361,12 +355,80 @@ public final class DotaVideoPlayer {
         try { line.close(); } catch (Exception ignored) { }
     }
 
+    private static void startAudioOnClientThread(int run, BundledVideos.Clip clip) throws InterruptedException {
+        CountDownLatch latch = new CountDownLatch(1);
+        Minecraft.getInstance().execute(() -> {
+            try {
+                if (isCurrent(run)) VIDEO_AUDIO.start(clip);
+            } finally {
+                latch.countDown();
+            }
+        });
+        latch.await(5, TimeUnit.SECONDS);
+    }
+
+    private static void sleepUntilFrame(int run, long deadline) throws InterruptedException {
+        while (isCurrent(run)) {
+            long remaining = deadline - System.nanoTime();
+            if (remaining <= 0) return;
+            TimeUnit.NANOSECONDS.sleep(Math.min(remaining, 50_000_000L));
+        }
+    }
+
+    private static byte[] acquireFrame() {
+        synchronized (FRAME_LOCK) {
+            byte[] frame = FRAME_POOL.pollFirst();
+            return frame == null ? new byte[FRAME_BYTES] : frame;
+        }
+    }
+
+    private static boolean publishFrame(int run, byte[] frame) {
+        synchronized (FRAME_LOCK) {
+            if (!isCurrent(run)) {
+                recycleFrameLocked(frame);
+                return false;
+            }
+            byte[] previous = latestFrame;
+            latestFrame = frame;
+            if (previous != null && previous != frame) recycleFrameLocked(previous);
+            FRAME_SEQUENCE.incrementAndGet();
+            return true;
+        }
+    }
+
+    private static void recycleFrame(byte[] frame) {
+        synchronized (FRAME_LOCK) { recycleFrameLocked(frame); }
+    }
+
+    private static void recycleFrameLocked(byte[] frame) {
+        if (frame != null && frame != latestFrame && FRAME_POOL.size() < 3) FRAME_POOL.addLast(frame);
+    }
+
+    private static void clearLatestFrame() {
+        synchronized (FRAME_LOCK) {
+            byte[] previous = latestFrame;
+            latestFrame = null;
+            recycleFrameLocked(previous);
+        }
+    }
+
+    private static void clearLatestFrameIfCurrent(int run) {
+        synchronized (FRAME_LOCK) {
+            if (generation != run) return;
+            byte[] previous = latestFrame;
+            latestFrame = null;
+            recycleFrameLocked(previous);
+        }
+    }
+
+    private static boolean isCurrent(int run) { return active && generation == run; }
+
     public static void stop() {
-        if (!active && videoProcess == null && audioProcess == null && audioLine == null) return;
         active = false;
         generation++;
         clearLatestFrame();
         stopProcesses();
+        Minecraft.getInstance().execute(VIDEO_AUDIO::stop);
     }
 
     public static void render(GuiGraphics graphics) {
@@ -426,6 +488,7 @@ public final class DotaVideoPlayer {
     @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent.Post event) {
         Minecraft mc = Minecraft.getInstance();
+        VIDEO_AUDIO.tick();
         if (!active) return;
         if (mc.player == null || mc.level == null) {
             stop();

@@ -41,10 +41,13 @@ public final class DiAftermath {
         return remaining <= 0 ? 0.0f : Math.clamp(remaining / (float)durationTicks, 0.0f, 1.0f);
     }
 
-    /** Back-pressure the FFmpeg pipe so its video timeline advances at half speed. */
+    /** Playback speed for embedded video frames. */
+    public static double playbackSpeed() { return active() ? 0.5 : 1.0; }
+
+    /** Back-pressure local FFmpeg output so the video timeline advances at half speed. */
     public static long frameDelayMillis() { return active() ? SLOW_FRAME_DELAY_MS : 0L; }
 
-    /** Stretch 44.1 kHz signed 16-bit stereo PCM by two and fade it to silence. */
+    /** Stretch local 44.1 kHz signed 16-bit stereo PCM by two and fade it to silence. */
     public static int transformPcm16Stereo(byte[] source, int length, byte[] target) {
         int aligned = length - length % 4;
         float volume = fadeVolume();

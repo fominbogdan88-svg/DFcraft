@@ -1,51 +1,80 @@
 package ru.dfcraft.client;
 
+import net.minecraft.resources.ResourceLocation;
+import ru.dfcraft.DFcraft;
+
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
-import java.util.Locale;
-import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 
-/** Installs videos packaged inside the mod into the client folders used by FFmpeg. */
+/** Video and audio resources shipped with DFcraft; no external media tools are needed. */
 final class BundledVideos {
-    static final List<String> CLIP_IDS = List.of(
-        "tiktok_video_7564137395197627659",
-        "tiktok_video_7556591345406627105"
-    );
+    static final int FRAME_WIDTH = 640;
+    static final int FRAME_HEIGHT = 360;
+
+    record Clip(String id, int frameCount, int fps, long durationMs) { }
+
     private static final String RESOURCE_PREFIX = "/assets/dfcraft/videos/";
+    private static final List<Clip> CLIPS = List.of(
+        new Clip("tiktok_video_7564137395197627659", 434, 15, 28_960L),
+        new Clip("tiktok_video_7556591345406627105", 302, 15, 20_130L)
+    );
 
     private BundledVideos() { }
 
-    /** Adds missing built-in clips to a video folder while preserving user files and edits. */
-    static void installAll(Path folder) throws IOException {
-        Files.createDirectories(folder);
-        for (String clipId : CLIP_IDS) installIfMissing(folder, clipId);
+    static List<Clip> all() {
+        return CLIPS;
     }
 
-    /** Supplies one built-in YouTube video only when the user has not added any video yet. */
-    static void installYouTubeDefault(Path folder) throws IOException {
-        Files.createDirectories(folder);
-        try (Stream<Path> files = Files.walk(folder)) {
-            boolean hasExistingVideo = files.anyMatch(VideoFeed::isVideoFile);
-            if (hasExistingVideo) return;
-        }
-        installIfMissing(folder, CLIP_IDS.get(0));
+    static ZipInputStream openFrames(Clip clip) throws IOException {
+        String resourcePath = RESOURCE_PREFIX + clip.id() + ".zip";
+        InputStream input = BundledVideos.class.getResourceAsStream(resourcePath);
+        if (input == null) throw new IOException("Missing bundled video resource: " + resourcePath);
+        return new ZipInputStream(input);
     }
 
-    private static void installIfMissing(Path folder, String clipId) throws IOException {
-        try (Stream<Path> files = Files.walk(folder)) {
-            boolean alreadyInstalled = files.filter(VideoFeed::isVideoFile)
-                .map(path -> path.getFileName().toString().toLowerCase(Locale.ROOT))
-                .anyMatch(name -> name.startsWith(clipId));
-            if (alreadyInstalled) return;
+    /** Reads and converts one JPEG frame from the resource archive into a reusable RGBA buffer. */
+    static boolean readNextFrame(ZipInputStream archive, byte[] rgba) throws IOException {
+        if (rgba.length != FRAME_WIDTH * FRAME_HEIGHT * 4)
+            throw new IllegalArgumentException("Unexpected video frame buffer size");
+        ZipEntry entry;
+        while ((entry = archive.getNextEntry()) != null) {
+            try {
+                if (entry.isDirectory() || !entry.getName().endsWith(".jpg")) continue;
+                byte[] encoded = archive.readAllBytes();
+                BufferedImage image = ImageIO.read(new ByteArrayInputStream(encoded));
+                if (image == null || image.getWidth() != FRAME_WIDTH || image.getHeight() != FRAME_HEIGHT)
+                    throw new IOException("Invalid frame in bundled video: " + entry.getName());
+
+                int[] row = new int[FRAME_WIDTH];
+                int offset = 0;
+                for (int y = 0; y < FRAME_HEIGHT; y++) {
+                    image.getRGB(0, y, FRAME_WIDTH, 1, row, 0, FRAME_WIDTH);
+                    for (int pixel : row) {
+                        rgba[offset++] = (byte)(pixel >> 16);
+                        rgba[offset++] = (byte)(pixel >> 8);
+                        rgba[offset++] = (byte)pixel;
+                        rgba[offset++] = (byte)(pixel >> 24);
+                    }
+                }
+                return true;
+            } finally {
+                archive.closeEntry();
+            }
         }
-        String resourcePath = RESOURCE_PREFIX + clipId + ".mp4";
-        try (InputStream input = BundledVideos.class.getResourceAsStream(resourcePath)) {
-            if (input == null) throw new IOException("Missing bundled video resource: " + resourcePath);
-            Files.copy(input, folder.resolve(clipId + ".mp4"));
-        }
+        return false;
     }
 
+    static ResourceLocation audioEvent(Clip clip) {
+        return ResourceLocation.fromNamespaceAndPath(DFcraft.ID, "video_" + clip.id());
+    }
+
+    static ResourceLocation audioResource(Clip clip) {
+        return ResourceLocation.fromNamespaceAndPath(DFcraft.ID, "sounds/video/" + clip.id() + ".ogg");
+    }
 }
