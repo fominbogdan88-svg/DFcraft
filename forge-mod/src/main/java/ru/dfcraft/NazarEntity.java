@@ -29,7 +29,7 @@ import net.minecraft.world.level.Level;
 
 /** Boss health and screen state live on the entity so they survive chunk saves. */
 public final class NazarEntity extends Monster {
-    private final ServerBossEvent bar = new ServerBossEvent(Component.literal("Назар"),
+    private final ServerBossEvent bar = new ServerBossEvent(Component.literal("Батёк"),
         BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
     private static final DustParticleOptions LASER = new DustParticleOptions(new Vector3f(1.0f, 0.05f, 0.05f), 1.4f);
     private Vec3 laserAim;
@@ -38,7 +38,7 @@ public final class NazarEntity extends Monster {
     public NazarEntity(EntityType<? extends Monster> type, Level level) {
         super(type, level);
         setPersistenceRequired();
-        setCustomName(Component.literal("Назар"));
+        setCustomName(Component.literal("Батёк"));
     }
     public static AttributeSupplier.Builder attributes() {
         return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH, 120.0)
@@ -159,6 +159,8 @@ public final class NazarEntity extends Monster {
 
     @Override public void tick() {
         super.tick();
+        if (getCustomName() == null || !getCustomName().getString().equals("Батёк"))
+            setCustomName(Component.literal("Батёк"));
         if (!(level() instanceof ServerLevel server)) return;
         if (isDecoy()) {
             if (tickCount >= 300) discard();
@@ -170,7 +172,7 @@ public final class NazarEntity extends Monster {
         if (second && !getPersistentData().getBoolean("nazarWarnedSecond")) {
             getPersistentData().putBoolean("nazarWarnedSecond", true);
             setGlowingTag(true);
-            announce("Назар защищён экранами! Отключите три светящихся блока по краям зала.");
+            announce("Батёк защищён экранами! Отключите три светящихся блока по краям зала.");
         }
         if (third && screenMask() == 7 && !getPersistentData().getBoolean("nazarWarnedThird")) {
             getPersistentData().putBoolean("nazarWarnedThird", true);
@@ -189,11 +191,11 @@ public final class NazarEntity extends Monster {
             if (tickCount % (third ? 120 : 180) == 30 && laserCharge == 0) {
                 laserAim = target.getEyePosition();
                 laserCharge = 25;
-                announce("Глаза Назара светятся! Уклонитесь от лазера!");
+                announce("Глаза Батёка светятся! Уклонитесь от лазера!");
                 server.playSound(null, blockPosition(), SoundEvents.BEACON_POWER_SELECT, SoundSource.HOSTILE, 1.0f, 0.65f);
             }
         }
-        if (tickCount % 140 == 100) announce("Назар готовит волну — отойдите!");
+        if (tickCount % 140 == 100) announce("Батёк готовит волну — отойдите!");
         if (tickCount % 140 == 120) {
             for (ServerPlayer p : server.players()) {
                 if (!participant(p) || p.distanceToSqr(this) > 25) continue;

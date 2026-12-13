@@ -38,6 +38,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BushBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -86,6 +87,10 @@ public final class DFcraft {
     private static final int DOUBLE_WHOPPER_SPAM_LIMIT = 8;
     private static final long DOUBLE_WHOPPER_SPAM_WINDOW_MS = 30_000L;
     private static final long DOUBLE_WHOPPER_MUTE_MS = 600_000L;
+    private static final int TIKTOK_MAX_VIEWS = 40;
+    private static final long TIKTOK_MIN_VIDEO_MS = 250L;
+    private static final long TIKTOK_MAX_VIDEO_MS = 86_400_000L;
+    private static final long TIKTOK_COMPLETION_GRACE_MS = 750L;
     private static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, ID);
     private static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, ID);
     public static final RegistryObject<Block> FLYER = BLOCKS.register("octopus_flyer", () ->
@@ -103,6 +108,12 @@ public final class DFcraft {
         EntityType.Builder.of(DiEntity::new, MobCategory.CREATURE).sized(0.6f, 1.8f).clientTrackingRange(10).build("di"));
     public static final RegistryObject<EntityType<NazarEntity>> NAZAR = ENTITIES.register("nazar", () ->
         EntityType.Builder.of(NazarEntity::new, MobCategory.MONSTER).sized(1.2f, 3.6f).clientTrackingRange(10).build("nazar"));
+    public static final RegistryObject<EntityType<MomoTaxiEntity>> MOMO_TAXI = ENTITIES.register("momo_taxi", () ->
+        EntityType.Builder.of(MomoTaxiEntity::new, MobCategory.MISC).sized(1.4f, 1.6f)
+            .clientTrackingRange(16).updateInterval(2).build("momo_taxi"));
+    public static final RegistryObject<EntityType<KarinaEntity>> KARINA = ENTITIES.register("karina", () ->
+        EntityType.Builder.of(KarinaEntity::new, MobCategory.CREATURE).sized(0.6f, 1.8f)
+            .clientTrackingRange(10).updateInterval(3).build("karina"));
     public static final RegistryObject<Item> NAZAR_BADGE = ITEMS.register("nazar_badge", () -> new Item(new Item.Properties()));
     public static final RegistryObject<Item> PHONE = ITEMS.register("phone", () -> new Phone(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> PHONE_GROWN_1 = ITEMS.register("phone_grown_1", () -> new Item(new Item.Properties()));
@@ -152,6 +163,9 @@ public final class DFcraft {
         MinecraftForge.EVENT_BUS.register(new Surge());
         MinecraftForge.EVENT_BUS.register(new PhoneGrowth());
         MinecraftForge.EVENT_BUS.register(new PhoneLock());
+        MinecraftForge.EVENT_BUS.register(new LipstickDomain());
+        MinecraftForge.EVENT_BUS.register(new MomoTaxiService());
+        MinecraftForge.EVENT_BUS.register(new KarinaService());
         MinecraftForge.EVENT_BUS.register(new NazarArena());
         MinecraftForge.EVENT_BUS.register(new TestCommands());
     }
@@ -159,6 +173,8 @@ public final class DFcraft {
     private void attributes(EntityAttributeCreationEvent event) {
         event.put(DI.get(), Mob.createMobAttributes().build());
         event.put(NAZAR.get(), NazarEntity.attributes().build());
+        event.put(MOMO_TAXI.get(), MomoTaxiEntity.attributes().build());
+        event.put(KARINA.get(), KarinaEntity.attributes().build());
     }
 
     static CompoundTag state(ServerPlayer p) {
@@ -168,7 +184,9 @@ public final class DFcraft {
             tag.putInt("dopamine", 60);
             persistent.put(DATA, tag);
         }
-        return persistent.getCompound(DATA);
+        CompoundTag state = persistent.getCompound(DATA);
+        NutritionSystem.initialize(state);
+        return state;
     }
 
     static void message(ServerPlayer p, String text) {
@@ -180,7 +198,7 @@ public final class DFcraft {
                 .withClickEvent(new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/dfcraft " + action)));
     }
 
-    private static boolean hasPhone(ServerPlayer player) {
+    static boolean hasPhone(ServerPlayer player) {
         for (ItemStack stack : player.getInventory().items) if (stack.is(PHONE.get())) return true;
         return player.getOffhandItem().is(PHONE.get());
     }
@@ -200,7 +218,11 @@ public final class DFcraft {
     }
 
     private static int addToleratedDopamine(CompoundTag s, String source, int requested) {
-        if (s.getBoolean("freedom") || requested <= 0) return 0;
+        return addToleratedDopamine(s, source, requested, BAR_GAIN_MULTIPLIER);
+    }
+
+    private static int addToleratedDopamine(CompoundTag s, String source, int requested, int gainMultiplier) {
+        if (s.getBoolean("freedom") || requested <= 0 || gainMultiplier <= 0) return 0;
         String toleranceKey = "dopamineTolerance_" + source;
         String lastUseKey = "dopamineToleranceLastUse_" + source;
         String remainderKey = "dopamineRewardRemainder_" + source;
@@ -212,7 +234,7 @@ public final class DFcraft {
             sourceTolerance -= recovered;
         }
         int addiction = Math.clamp(s.getInt("addiction"), 0, 100);
-        long scaledReward = (long)requested * BAR_GAIN_MULTIPLIER * (100 - addiction) * (100 - sourceTolerance)
+        long scaledReward = (long)requested * gainMultiplier * (100 - addiction) * (100 - sourceTolerance)
             + s.getInt(remainderKey);
         int requestedCredit = (int)(scaledReward / 10_000L);
         int remainder = (int)(scaledReward % 10_000L);
@@ -223,6 +245,11 @@ public final class DFcraft {
         s.putInt(toleranceKey, Math.min(SOURCE_TOLERANCE_MAX, sourceTolerance + SOURCE_TOLERANCE_PER_REWARD));
         s.putLong(lastUseKey, now);
         return credited;
+    }
+
+    /** YouTube grants up to one base point per full second, scaled by addiction and source tolerance. */
+    private static int addYouTubeDopamine(CompoundTag s) {
+        return addToleratedDopamine(s, "youtube", 1, 1);
     }
 
     private record PodikReward(int dopamine, int addiction, int addictionTotal, boolean scalesActive) { }
@@ -284,13 +311,27 @@ public final class DFcraft {
 
     private static void advanceSession(ServerPlayer p, CompoundTag s) {
         if (NazarArena.inside(p)) {
-            boolean active = s.getBoolean("spotifyActive") || !s.getCompound("sessions").getAllKeys().isEmpty();
+            boolean active = s.getBoolean("spotifyActive") || s.getBoolean("tiktokFeedActive") ||
+                s.getBoolean("youtubeActive") || !s.getCompound("sessions").getAllKeys().isEmpty();
             s.remove("sessions");
             s.putString("session", ""); s.putInt("sessionTimer", 0);
             s.putBoolean("spotifyActive", false); s.putBoolean("spotifyPaused", false);
             s.putInt("spotifyLease", 0); s.putInt("lipstickLease", 0);
+            LipstickDomain.release(p);
+            stopTikTokFeed(s);
+            stopYouTubePlayback(s);
             if (active) message(p, "Телефонные приложения отключены на время встречи.");
             return;
+        }
+        if (GreyWorld.inside(p)) {
+            if (s.getBoolean("tiktokFeedActive")) {
+                stopTikTokFeed(s);
+                message(p, "Лента TikTok отключена в Сером мире.");
+            }
+            if (s.getBoolean("youtubeActive")) {
+                stopYouTubePlayback(s);
+                message(p, "Видео YouTube отключено в Сером мире.");
+            }
         }
         CompoundTag sessions = s.getCompound("sessions");
         String legacy = s.getString("session");
@@ -299,7 +340,8 @@ public final class DFcraft {
             if (legacyTimer > 0) sessions.putInt(legacy, legacyTimer);
         }
         if (!hasPhone(p)) {
-            boolean active = s.getBoolean("spotifyActive") || !s.getString("session").isEmpty() ||
+            boolean active = s.getBoolean("spotifyActive") || s.getBoolean("tiktokFeedActive") ||
+                s.getBoolean("youtubeActive") || !s.getString("session").isEmpty() ||
                 !s.getCompound("sessions").getAllKeys().isEmpty();
             s.putString("session", "");
             s.putInt("sessionTimer", 0);
@@ -308,15 +350,20 @@ public final class DFcraft {
             s.putBoolean("spotifyPaused", false);
             s.putInt("spotifyLease", 0);
             s.putInt("lipstickLease", 0);
+            LipstickDomain.release(p);
+            stopTikTokFeed(s);
+            stopYouTubePlayback(s);
             if (active) message(p, "Сеанс прерван: телефон больше не в инвентаре.");
             return;
         }
+        advanceYouTubePlayback(p, s);
         String session = s.getString("session");
         if (s.getBoolean("spotifyActive")) {
             if (GreyWorld.inside(p) || NazarArena.inside(p) || s.getBoolean("diBargain") || s.getInt("spotifyLease") <= 0) {
                 s.putBoolean("spotifyActive", false); s.putBoolean("spotifyPaused", false);
                 s.putString("session", "");
                 s.putInt("spotifyLease", 0); s.putInt("lipstickLease", 0);
+                LipstickDomain.release(p);
                 message(p, "Музыка остановлена.");
             } else if (!s.getBoolean("spotifyPaused")) {
                 s.putInt("spotifyLease", s.getInt("spotifyLease") - 1);
@@ -359,24 +406,197 @@ public final class DFcraft {
             return;
         }
         switch (session) {
-            case "tiktok" -> {
-                if (s.getInt("views") >= 40) return;
-                s.putInt("views", s.getInt("views") + 1);
-                reward(p, 8, 2, 10, false, "tiktok");
-                if (s.getInt("views") == 40) {
-                    message(p, "Лента больше не радует. Проверьте сообщения OCTOPUS.");
-                    storyOctopus(p, "Лента больше не радует? Ты привык к прежним впечатлениям. У нас есть кое-что интереснее — загляни в магазин.");
-                }
-            }
-            case "youtube" -> reward(p, 12, 3, 20, false, "youtube");
+            case "tiktok" -> message(p, "Просмотр без завершённого видео не засчитан.");
+            case "youtube" -> { /* Retire the old fixed-timer reward for saved sessions. */ }
             case "dota" -> reward(p, 20, 5, 45, false, "dota");
             case "octopus" -> reward(p, 15, 4, 25, true, "octopus");
-            case "adult" -> {
-                reward(p, 18, 5, 30, false, "adult");
-                if (s.getInt("dopamine") < 9) p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 60, 0));
-            }
+            case "adult" -> reward(p, 18, 5, 30, false, "adult");
             default -> { }
         }
+    }
+
+    private static void beginTikTokVideo(ServerPlayer p, CompoundTag s, String durationText) {
+        if (!s.getBoolean("tiktokFeedActive")) {
+            message(p, "Сначала откройте ленту TikTok на телефоне.");
+            return;
+        }
+        if (s.getInt("views") >= TIKTOK_MAX_VIEWS) {
+            stopTikTokFeed(s);
+            message(p, "Лента больше не радует. Проверьте сообщения OCTOPUS.");
+            return;
+        }
+        long duration;
+        try {
+            duration = Long.parseLong(durationText);
+        } catch (NumberFormatException exception) {
+            message(p, "Не удалось проверить длительность видео.");
+            return;
+        }
+        if (duration < TIKTOK_MIN_VIDEO_MS || duration > TIKTOK_MAX_VIDEO_MS) {
+            message(p, "Длительность видео вне допустимого диапазона.");
+            return;
+        }
+        if (s.getBoolean("tiktokVideoInProgress")) {
+            message(p, "Предыдущий ролик ещё отмечен как активный.");
+            return;
+        }
+        s.putLong("tiktokVideoStartedAt", System.currentTimeMillis());
+        s.putLong("tiktokVideoDurationMs", duration);
+        s.putBoolean("tiktokVideoInProgress", true);
+        message(p, "Видео TikTok воспроизводится.");
+    }
+
+    private static void completeTikTokVideo(ServerPlayer p, CompoundTag s) {
+        if (!s.getBoolean("tiktokFeedActive") || !s.getBoolean("tiktokVideoInProgress")) {
+            message(p, "Нет активного просмотра для награды.");
+            return;
+        }
+        long duration = s.getLong("tiktokVideoDurationMs");
+        long elapsed = Math.max(0L, System.currentTimeMillis() - s.getLong("tiktokVideoStartedAt"));
+        clearTikTokVideo(s);
+        if (duration < TIKTOK_MIN_VIDEO_MS || duration > TIKTOK_MAX_VIDEO_MS ||
+            elapsed + TIKTOK_COMPLETION_GRACE_MS < duration ||
+            elapsed > duration + TIKTOK_COMPLETION_GRACE_MS) {
+            message(p, "Видео не было просмотрено до конца. Награды нет.");
+            return;
+        }
+        if (s.getInt("views") >= TIKTOK_MAX_VIEWS) {
+            s.putBoolean("tiktokFeedActive", false);
+            message(p, "Лента больше не радует. Проверьте сообщения OCTOPUS.");
+            return;
+        }
+
+        int views = s.getInt("views") + 1;
+        s.putInt("views", views);
+        reward(p, 8, 2, 10, false, "tiktok");
+        if (views >= TIKTOK_MAX_VIEWS) {
+            s.putBoolean("tiktokFeedActive", false);
+            storyOctopus(p, "Лента больше не радует? Ты привык к прежним впечатлениям. У нас есть кое-что интереснее — загляни в магазин.");
+        }
+    }
+
+    private static void clearTikTokVideo(CompoundTag s) {
+        s.putBoolean("tiktokVideoInProgress", false);
+        s.putLong("tiktokVideoStartedAt", 0L);
+        s.putLong("tiktokVideoDurationMs", 0L);
+    }
+
+    private static void stopTikTokFeed(CompoundTag s) {
+        s.putBoolean("tiktokFeedActive", false);
+        clearTikTokVideo(s);
+    }
+
+    private static void startYouTubePlayback(ServerPlayer p, CompoundTag s) {
+        if (!hasPhone(p)) {
+            message(p, "Для YouTube нужен телефон в инвентаре.");
+            return;
+        }
+        if (NazarArena.inside(p) || GreyWorld.inside(p)) {
+            message(p, "YouTube отключён в этой зоне.");
+            return;
+        }
+        if (s.getBoolean("youtubeActive")) {
+            message(p, "YouTube уже открыт.");
+            return;
+        }
+
+        CompoundTag sessions = s.getCompound("sessions");
+        sessions.remove("youtube");
+        s.put("sessions", sessions);
+        if (s.getString("session").equals("youtube")) {
+            s.putString("session", "");
+            s.putInt("sessionTimer", 0);
+        }
+        clearYouTubeVideo(s);
+        s.putBoolean("youtubeClipStarted", false);
+        s.putBoolean("youtubeActive", true);
+        message(p, "YouTube открыт. Начисляется до +1 дофамина за каждую полную секунду просмотра.");
+    }
+
+    private static void beginYouTubeVideo(ServerPlayer p, CompoundTag s, String durationText) {
+        if (!s.getBoolean("youtubeActive") || !hasPhone(p) || NazarArena.inside(p) || GreyWorld.inside(p)) {
+            message(p, "Сначала откройте YouTube на телефоне в доступной зоне.");
+            return;
+        }
+        long duration;
+        try {
+            duration = Long.parseLong(durationText);
+        } catch (NumberFormatException exception) {
+            message(p, "Не удалось проверить длительность видео YouTube.");
+            return;
+        }
+        if (duration < TIKTOK_MIN_VIDEO_MS || duration > TIKTOK_MAX_VIDEO_MS) {
+            message(p, "Длительность видео YouTube вне допустимого диапазона.");
+            return;
+        }
+        if (s.getBoolean("youtubeClipStarted")) {
+            message(p, "В этом сеансе YouTube уже запускался ролик.");
+            return;
+        }
+        s.putBoolean("youtubeClipStarted", true);
+        s.putLong("youtubeVideoStartedAt", System.currentTimeMillis());
+        s.putLong("youtubeVideoDurationMs", duration);
+        s.putInt("youtubeVideoRewardedSeconds", 0);
+        s.putBoolean("youtubeVideoInProgress", true);
+        message(p, "Видео YouTube воспроизводится.");
+    }
+
+    private static void advanceYouTubePlayback(ServerPlayer p, CompoundTag s) {
+        if (!s.getBoolean("youtubeActive") || !s.getBoolean("youtubeVideoInProgress")) return;
+        long duration = s.getLong("youtubeVideoDurationMs");
+        long startedAt = s.getLong("youtubeVideoStartedAt");
+        if (duration < TIKTOK_MIN_VIDEO_MS || duration > TIKTOK_MAX_VIDEO_MS || startedAt <= 0) {
+            clearYouTubeVideo(s);
+            message(p, "Сеанс YouTube сброшен: длительность видео не прошла проверку.");
+            return;
+        }
+        long elapsed = Math.max(0L, System.currentTimeMillis() - startedAt);
+        int fullSeconds = (int)Math.min(duration / 1_000L, elapsed / 1_000L);
+        int maximumSeconds = (int)(duration / 1_000L);
+        int rewardedSeconds = Math.clamp(s.getInt("youtubeVideoRewardedSeconds"), 0, maximumSeconds);
+        while (rewardedSeconds < fullSeconds) {
+            if (!s.getBoolean("freedom") && !s.getBoolean("diBargain"))
+                addYouTubeDopamine(s); // One base point per full second before addiction/tolerance scaling.
+            rewardedSeconds++;
+        }
+        s.putInt("youtubeVideoRewardedSeconds", rewardedSeconds);
+    }
+
+    private static void completeYouTubeVideo(ServerPlayer p, CompoundTag s) {
+        if (!s.getBoolean("youtubeActive") || !s.getBoolean("youtubeVideoInProgress")) {
+            message(p, "Нет активного видео YouTube для завершения.");
+            return;
+        }
+        if (!hasPhone(p) || NazarArena.inside(p) || GreyWorld.inside(p)) {
+            stopYouTubePlayback(s);
+            message(p, "Просмотр YouTube прерван вне допустимых условий.");
+            return;
+        }
+        long duration = s.getLong("youtubeVideoDurationMs");
+        long elapsed = Math.max(0L, System.currentTimeMillis() - s.getLong("youtubeVideoStartedAt"));
+        boolean complete = duration >= TIKTOK_MIN_VIDEO_MS && duration <= TIKTOK_MAX_VIDEO_MS &&
+            elapsed + TIKTOK_COMPLETION_GRACE_MS >= duration &&
+            elapsed <= duration + TIKTOK_COMPLETION_GRACE_MS;
+        if (complete) advanceYouTubePlayback(p, s);
+        clearYouTubeVideo(s);
+        if (!complete) {
+            message(p, "Видео YouTube не было просмотрено до конца. Новая награда не начислена.");
+            return;
+        }
+        message(p, "Просмотр YouTube завершён.");
+    }
+
+    private static void clearYouTubeVideo(CompoundTag s) {
+        s.putBoolean("youtubeVideoInProgress", false);
+        s.putLong("youtubeVideoStartedAt", 0L);
+        s.putLong("youtubeVideoDurationMs", 0L);
+        s.putInt("youtubeVideoRewardedSeconds", 0);
+    }
+
+    private static void stopYouTubePlayback(CompoundTag s) {
+        s.putBoolean("youtubeActive", false);
+        s.putBoolean("youtubeClipStarted", false);
+        clearYouTubeVideo(s);
     }
 
     private static void playDotaRound(ServerPlayer p, CompoundTag s, int action) {
@@ -403,6 +623,7 @@ public final class DFcraft {
         s.putInt("dotaStep", 1);
         s.putBoolean("dotaCompleted", true);
         message(p, "ОГРМАГ выбран правильно. Награда придёт в конце таймера.");
+        PhoneNetwork.cueDotaVideo(p, java.util.concurrent.ThreadLocalRandom.current().nextInt(2));
     }
 
     private static void doubleWhopperLine(CompoundTag state, String line) {
@@ -410,6 +631,14 @@ public final class DFcraft {
         while (history.length() > 1800 && history.indexOf('\n') >= 0)
             history = history.substring(history.indexOf('\n') + 1);
         state.putString("doubleWhopperChat", history);
+    }
+
+    static void taxiReply(ServerPlayer player, String text) {
+        CompoundTag s = state(player);
+        doubleWhopperLine(s, "Момо такси: " + text);
+        message(player, text);
+        player.sendSystemMessage(Component.literal("Момо такси: " + text).withStyle(ChatFormatting.LIGHT_PURPLE));
+        PhoneNetwork.sync(player);
     }
 
     /** The group replaces submitted text; repeated attempts during cooldown trigger a temporary group mute. */
@@ -455,6 +684,7 @@ public final class DFcraft {
             }
             return 0;
         }
+        if (MomoTaxiService.handleTelegram(sender, submitted)) return 1;
         state.putInt("doubleWhopperCooldown", 3);
         String[] replacements = {"ебать карину", "дрочить писюн"};
         String replacement = replacements[sender.getRandom().nextInt(replacements.length)];
@@ -507,14 +737,11 @@ public final class DFcraft {
         return 1;
     }
 
-    static int joinNazar(ServerPlayer p, String name) {
-        if (!hasPhone(p) || GreyWorld.inside(p) || NazarArena.inside(p)) return 0;
-        ServerPlayer host = p.getServer().getPlayerList().getPlayerByName(name.strip());
-        if (host == null) { message(p, "Игрок не найден на сервере."); return 0; }
-        return NazarArena.join(p, host);
+    static int action(ServerPlayer p, String action) {
+        return action(p, action, "");
     }
 
-    static int action(ServerPlayer p, String action) {
+    static int action(ServerPlayer p, String action, String text) {
         if (GreyWorld.inside(p) || NazarArena.inside(p)) { message(p, "Телефон здесь не работает."); return 0; }
         if (!hasPhone(p)) { message(p, "Нужен телефон в инвентаре."); return 0; }
         CompoundTag s = state(p);
@@ -534,16 +761,11 @@ public final class DFcraft {
         switch (action) {
             case "menu" -> menu(p);
             case "cancel" -> {
-                s.remove("sessions");
-                s.putString("session", "");
-                s.putInt("sessionTimer", 0);
-                s.putInt("spotifyLease", 0);
-                s.putInt("lipstickLease", 0);
-                s.putBoolean("spotifyActive", false);
-                s.putBoolean("spotifyPaused", false);
-                message(p, "Все приложения закрыты без награды.");
+                // Legacy UI clients may still send this when a phone screen closes.
+                // Closing a menu is navigation, not a request to stop background apps.
                 s.putBoolean("confirm", false);
                 s.putInt("orderConfirm", 0);
+                s.putInt("sugarConfirmTimer", 0);
             }
             case "dismiss_status" -> s.putString("phoneStatus", "");
             case "spotify_start" -> {
@@ -555,6 +777,7 @@ public final class DFcraft {
             case "spotify_pause" -> {
                 if (s.getBoolean("spotifyActive")) {
                     s.putBoolean("spotifyPaused", true); s.putInt("lipstickLease", 0);
+                    LipstickDomain.release(p);
                     message(p, "Музыка на паузе.");
                 }
             }
@@ -567,12 +790,14 @@ public final class DFcraft {
             case "lipstick_resume" -> {
                 if (s.getBoolean("spotifyActive") && !s.getBoolean("spotifyPaused")) {
                     s.putInt("lipstickLease", 15); s.putInt("spotifyLease", 20);
+                    LipstickDomain.start(p);
                     p.sendSystemMessage(Component.literal("LIPSTICK: праздничные эффекты возобновлены."));
                 }
             }
             case "lipstick_start" -> {
                 if (!s.getBoolean("spotifyActive") || s.getBoolean("spotifyPaused")) break;
                 s.putInt("lipstickLease", 15); s.putInt("spotifyLease", 20);
+                LipstickDomain.start(p);
                 lipstickFireworks(p);
                 p.sendSystemMessage(Component.literal("LIPSTICK: включены праздничные эффекты."));
                 if (s.getInt("lipstickCooldown") <= 0) {
@@ -586,10 +811,14 @@ public final class DFcraft {
             case "lipstick_heartbeat" -> {
                 if (s.getBoolean("spotifyActive") && !s.getBoolean("spotifyPaused") && s.getInt("lipstickLease") > 0) {
                     s.putInt("lipstickLease", 15); s.putInt("spotifyLease", 20);
+                    LipstickDomain.start(p);
                 }
             }
             case "spotify_track_normal" -> {
-                if (s.getBoolean("spotifyActive")) { s.putInt("lipstickLease", 0); s.putInt("spotifyLease", 20); }
+                if (s.getBoolean("spotifyActive")) {
+                    s.putInt("lipstickLease", 0); s.putInt("spotifyLease", 20);
+                    LipstickDomain.release(p);
+                }
             }
             case "spotify_heartbeat" -> {
                 if (s.getBoolean("spotifyActive") && !s.getBoolean("spotifyPaused")) s.putInt("spotifyLease", 20);
@@ -599,6 +828,7 @@ public final class DFcraft {
                     s.putBoolean("spotifyActive", false);
                     s.putString("session", ""); s.putInt("sessionTimer", 0); s.putInt("spotifyLease", 0); s.putInt("lipstickLease", 0);
                     s.putBoolean("spotifyPaused", false);
+                    LipstickDomain.release(p);
                     CompoundTag sessions = s.getCompound("sessions");
                     if (!sessions.getAllKeys().isEmpty()) {
                         String next = sessions.getAllKeys().iterator().next();
@@ -609,10 +839,44 @@ public final class DFcraft {
                 }
             }
             case "tiktok" -> {
-                if (s.getInt("views") >= 40) { message(p, "Лента больше не радует. Проверьте сообщения OCTOPUS."); break; }
-                startSession(p, "tiktok", 3);
+                if (s.getInt("views") >= TIKTOK_MAX_VIEWS) {
+                    stopTikTokFeed(s);
+                    message(p, "Лента больше не радует. Проверьте сообщения OCTOPUS.");
+                    break;
+                }
+                stopTikTokFeed(s);
+                s.putBoolean("tiktokFeedActive", true);
+                message(p, "Лента TikTok открыта. Награда начисляется после полного просмотра ролика.");
             }
-            case "youtube" -> startSession(p, "youtube", 5);
+            case "tiktok_video_begin" -> beginTikTokVideo(p, s, text);
+            case "tiktok_video_complete" -> completeTikTokVideo(p, s);
+            case "tiktok_video_abort" -> {
+                boolean wasInProgress = s.getBoolean("tiktokVideoInProgress");
+                clearTikTokVideo(s);
+                if (wasInProgress) message(p, "Ролик пропущен без награды.");
+            }
+            case "tiktok_video_stop" -> {
+                boolean wasActive = s.getBoolean("tiktokFeedActive");
+                stopTikTokFeed(s);
+                if (wasActive) message(p, "Лента TikTok закрыта без награды за незавершённый ролик.");
+            }
+            case "youtube" -> startYouTubePlayback(p, s);
+            case "youtube_video_begin" -> beginYouTubeVideo(p, s, text);
+            case "youtube_video_complete" -> completeYouTubeVideo(p, s);
+            case "youtube_video_abort" -> {
+                boolean wasInProgress = s.getBoolean("youtubeVideoInProgress");
+                if (wasInProgress && hasPhone(p) && !NazarArena.inside(p) && !GreyWorld.inside(p))
+                    advanceYouTubePlayback(p, s);
+                clearYouTubeVideo(s);
+                if (wasInProgress) message(p, "Видео YouTube остановлено; неполная секунда не засчитана.");
+            }
+            case "youtube_video_stop" -> {
+                boolean wasActive = s.getBoolean("youtubeActive");
+                if (s.getBoolean("youtubeVideoInProgress") && hasPhone(p) &&
+                    !NazarArena.inside(p) && !GreyWorld.inside(p)) advanceYouTubePlayback(p, s);
+                stopYouTubePlayback(s);
+                if (wasActive) message(p, "YouTube закрыт.");
+            }
             case "surge" -> message(p, "Выберите инструменты в разделе «Плюшки» телефона.");
             case "surge_pickaxe" -> Surge.request(p, 0);
             case "surge_axe" -> Surge.request(p, 1);
@@ -643,7 +907,9 @@ public final class DFcraft {
             case "no" -> s.putBoolean("confirm", false);
             case "yes" -> {
                 if (!s.getBoolean("confirm")) { message(p, "Сначала откройте подтверждение."); break; }
+                if (s.getCompound("sessions").contains("adult")) { message(p, "Это приложение уже открыто."); break; }
                 s.putBoolean("confirm", false);
+                p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 100, 0));
                 startSession(p, "adult", 5);
             }
             case "rest" -> {
@@ -654,6 +920,7 @@ public final class DFcraft {
                 s.putInt("lipstickLease", 0);
                 s.putBoolean("spotifyActive", false);
                 s.putBoolean("spotifyPaused", false);
+                LipstickDomain.release(p);
                 message(p, "Все приложения закрыты.");
                 if (s.getInt("restCooldown") > 0) { message(p, "Пауза пока недоступна."); break; }
                 int recovery = s.getInt("sugarRecovery") > 0 ? 2 : 4;
@@ -680,6 +947,11 @@ public final class DFcraft {
 
     private static int commandAction(ServerPlayer p, String action) {
         state(p).putString("phoneStatus", "");
+        if (action.equals("lipstick_start") || action.equals("lipstick_resume") ||
+            action.equals("lipstick_heartbeat")) {
+            message(p, "Сигнал LIPSTICK доступен только проигрывателю после подтверждения аудио.");
+            return finishCommand(p, 0);
+        }
         return finishCommand(p, action(p, action));
     }
 
@@ -702,7 +974,7 @@ public final class DFcraft {
                 })
                 .then(Commands.literal("help").executes(c -> {
                     ServerPlayer p = c.getSource().getPlayerOrException();
-                    p.sendSystemMessage(Component.literal("Команды DFcraft: /dfcraft help, /dfcraft status, /dfcraft <действие>, /nazar, /octochat <текст>, /podik danila"));
+                    p.sendSystemMessage(Component.literal("Команды: /dfcraft help, /dfcraft status, /octochat <текст>, /batyok [start|join <ник>] (совместимый псевдоним: /nazar), /di_return yes, /di_answer <ответ>, /podik danila. Тестовые команды владельца: /dfcraft_admin help."));
                     return 1;
                 }))
                 .then(Commands.literal("status").executes(c -> {
@@ -743,10 +1015,17 @@ public final class DFcraft {
     }
 
     private static void updateAddictionBar(ServerPlayer p, CompoundTag s) {
-        if (GreyWorld.inside(p) || s.getBoolean("greyActive") || s.getBoolean("freedom") || s.getBoolean("diBargain"))
-            s.putBoolean("addictionBarUnlocked", true);
         UUID id = p.getUUID();
         ServerBossEvent dependency = addictionBars.get(id);
+        if (s.getBoolean("freedom")) {
+            if (dependency != null) {
+                dependency.removeAllPlayers();
+                addictionBars.remove(id);
+            }
+            return;
+        }
+        if (GreyWorld.inside(p) || s.getBoolean("greyActive") || s.getBoolean("diBargain"))
+            s.putBoolean("addictionBarUnlocked", true);
         if (!s.getBoolean("addictionBarUnlocked")) {
             if (dependency != null) {
                 dependency.removeAllPlayers();
@@ -766,12 +1045,17 @@ public final class DFcraft {
     @SubscribeEvent public void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
         CompoundTag s = state(p);
+        stopTikTokFeed(s);
+        stopYouTubePlayback(s);
         expireDanilaPod(p, s, false);
-        if (!s.getBoolean("receivedPhone")) {
+        if (s.getBoolean("freedom")) {
+            s.putBoolean("receivedPhone", true);
+            PhoneLock.removePhone(p);
+        } else if (!s.getBoolean("receivedPhone")) {
             if (p.getInventory().add(new ItemStack(PHONE.get()))) s.putBoolean("receivedPhone", true);
             else message(p, "Освободите место и войдите снова, чтобы получить телефон.");
         }
-        if (s.getBoolean("receivedPhone") && !s.getBoolean("storyPhoneIntro")) {
+        if (!s.getBoolean("freedom") && s.getBoolean("receivedPhone") && !s.getBoolean("storyPhoneIntro")) {
             s.putBoolean("storyPhoneIntro", true);
             storyOctopus(p, "Привет! Мы заметили, что тебе нравится чувствовать себя хорошо. Мы можем помочь тебе чувствовать себя ещё лучше.");
             p.sendSystemMessage(Component.literal("Телефон открывается нажатием ПКМ. В нём есть отдельная переписка OCTOPUS."));
@@ -789,9 +1073,37 @@ public final class DFcraft {
     static void grantFreedom(ServerPlayer p) {
         CompoundTag s = state(p);
         s.putBoolean("freedom", true);
+        // The ending is a return to ordinary Minecraft, not a new phone mode.
+        // Stop every app and clear every timer before removing the item so no stale
+        // session can reward the player or restore the phone later.
+        s.putBoolean("receivedPhone", true);
+        s.remove("sessions");
+        s.putString("session", "");
+        s.putInt("sessionTimer", 0);
+        s.putBoolean("spotifyActive", false);
+        s.putBoolean("spotifyPaused", false);
+        s.putInt("spotifyLease", 0);
+        s.putInt("lipstickLease", 0);
+        s.putInt("spotifyTimer", 0);
+        LipstickDomain.release(p);
+        stopTikTokFeed(s);
+        stopYouTubePlayback(s);
+        s.putInt("phoneGrowStage", 0);
+        s.putInt("phoneGrowTimer", 0);
+        s.putInt("phoneGrowDirection", 0);
         s.putInt("dopamine", 60);
+        s.putInt("dopamineDrainSeconds", 0);
+        s.putInt("sugarVisionSeconds", 0);
+        s.putBoolean("happinessBarConverted", false);
+        s.putBoolean("confirm", false);
+        s.putInt("orderConfirm", 0);
+        s.putInt("sugarConfirmTimer", 0);
+        PhoneLock.removePhone(p);
+
         ServerBossEvent bar = bars.remove(p.getUUID());
         if (bar != null) bar.removeAllPlayers();
+        ServerBossEvent dependency = addictionBars.remove(p.getUUID());
+        if (dependency != null) dependency.removeAllPlayers();
         updateAddictionBar(p, s);
         var advancement = p.getServer().getAdvancements().get(net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(ID, "freedom"));
         if (advancement != null) p.getAdvancements().award(advancement, "freed");
@@ -805,6 +1117,8 @@ public final class DFcraft {
             s.putBoolean("confirm", false);
             s.putInt("orderConfirm", 0);
             s.putInt("sugarConfirmTimer", 0);
+            stopTikTokFeed(s);
+            stopYouTubePlayback(s);
             if (s.getBoolean("spotifyActive")) {
                 boolean primarySpotify = s.getString("session").equals("spotify");
                 s.putBoolean("spotifyActive", false); s.putBoolean("spotifyPaused", false);
@@ -834,7 +1148,7 @@ public final class DFcraft {
         if (dopamine != null) {
             dopamine.removeAllPlayers();
             CompoundTag s = state(p);
-            if (!s.getBoolean("freedom") || s.getInt("sugarVisionSeconds") > 0) dopamine.addPlayer(p);
+            if (!s.getBoolean("freedom")) dopamine.addPlayer(p);
         }
         ServerBossEvent dependency = addictionBars.get(id);
         if (dependency != null) dependency.removeAllPlayers();
@@ -845,6 +1159,19 @@ public final class DFcraft {
     @SubscribeEvent public void clonePlayer(PlayerEvent.Clone event) {
         if (event.getOriginal().getPersistentData().contains(DATA))
             event.getEntity().getPersistentData().put(DATA, event.getOriginal().getPersistentData().getCompound(DATA).copy());
+    }
+
+    static void rewardKarinaHit(ServerPlayer player) {
+        if (player.isCreative() || player.isSpectator()) return;
+        CompoundTag s = state(player);
+        if (s.getBoolean("freedom") || s.getBoolean("diBargain")) return;
+        long now = System.currentTimeMillis();
+        long readyAt = s.getLong("karinaHitRewardReadyAtMs");
+        if (readyAt > now) return;
+        s.putLong("karinaHitRewardReadyAtMs", now + 2_000L);
+        int gained = addToleratedDopamine(s, "karina_hit", 1);
+        if (gained > 0)
+            player.displayClientMessage(Component.literal("Удар по Карине: +" + gained + " дофамина."), true);
     }
 
     static void naturalReward(ServerPlayer p, int amount) {
@@ -870,12 +1197,22 @@ public final class DFcraft {
 
     // The finish event is fired after actual consumption, not when eating starts.
     @SubscribeEvent public void food(LivingEntityUseItemEvent.Finish event) {
-        if (!(event.getEntity() instanceof ServerPlayer p) || p.isCreative() || p.isSpectator() || GreyWorld.inside(p)) return;
+        if (!(event.getEntity() instanceof ServerPlayer p) || p.isCreative() || p.isSpectator()) return;
         if (!event.getItem().has(DataComponents.FOOD)) return;
+        NutritionSystem.consume(p, event.getItem());
+        if (GreyWorld.inside(p)) return;
         CompoundTag s = state(p);
         if (s.getInt("foodCooldown") > 0) return;
         if (!s.getBoolean("freedom") && !s.getBoolean("diBargain")) addToleratedDopamine(s, "food", 3);
         s.putInt("foodCooldown", 20);
+    }
+
+    /** Cake is consumed as a block interaction rather than an item-use event. */
+    @SubscribeEvent public void cake(PlayerInteractEvent.RightClickBlock event) {
+        if (event.getHand() != InteractionHand.MAIN_HAND || !(event.getEntity() instanceof ServerPlayer p) ||
+            p.isCreative() || p.isSpectator() || !p.getFoodData().needsFood() ||
+            !event.getLevel().getBlockState(event.getPos()).is(Blocks.CAKE)) return;
+        NutritionSystem.consume(p, new ItemStack(Items.CAKE));
     }
 
     // A deliberately narrow allowlist avoids rewarding reversible packing recipes.
@@ -1042,13 +1379,13 @@ public final class DFcraft {
         }
         boolean showHappinessBar = happiness > 0 && !s.getBoolean("happinessBarConverted");
         ServerBossEvent bar = bars.get(p.getUUID());
-        // Freedom hides the ordinary dopamine bar, but sugar may temporarily show its own bar.
-        if (bar == null && (!s.getBoolean("freedom") || happiness > 0)) {
+        // Freedom removes all phone scales; temporary sugar bars are disabled after the ending.
+        if (bar == null && !s.getBoolean("freedom")) {
             bar = new ServerBossEvent(Component.literal("Дофамин"), BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
             bar.addPlayer(p);
             bars.put(p.getUUID(), bar);
         }
-        if (bar != null && s.getBoolean("freedom") && happiness == 0) {
+        if (bar != null && s.getBoolean("freedom")) {
             bar.removeAllPlayers();
             bars.remove(p.getUUID());
         } else if (bar != null) {

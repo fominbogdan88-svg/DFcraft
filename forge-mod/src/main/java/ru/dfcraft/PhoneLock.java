@@ -24,6 +24,23 @@ public final class PhoneLock {
 
     private static boolean locked(ItemStack stack) { return PhoneGrowth.stage(stack) > 0; }
 
+    /** Remove the player's phone and every pending recovery copy after the freedom ending. */
+    static void removePhone(ServerPlayer player) {
+        CompoundTag state = DFcraft.state(player);
+        var inventory = player.getInventory();
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            if (inventory.getItem(slot).is(DFcraft.PHONE.get())) inventory.setItem(slot, ItemStack.EMPTY);
+        }
+        if (player.containerMenu.getCarried().is(DFcraft.PHONE.get()))
+            player.containerMenu.setCarried(ItemStack.EMPTY);
+        state.remove("lockedPhoneRecovery");
+        state.remove("lockedPhoneSlot");
+        state.remove(HELD_PHONE_RECOVERY);
+        state.remove(HELD_PHONE_SLOT);
+        inventory.setChanged();
+        player.containerMenu.broadcastFullState();
+    }
+
     private static final class GuardedSlot extends Slot {
         GuardedSlot(Slot original) {
             super(original.container, original.getContainerSlot(), original.x, original.y);
