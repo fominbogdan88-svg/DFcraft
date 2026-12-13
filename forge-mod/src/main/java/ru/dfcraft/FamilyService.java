@@ -2,8 +2,6 @@ package ru.dfcraft;
 
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -11,28 +9,23 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import org.joml.Vector3f;
 
-/** Shawarma pairing, the brief birth event, and the parents' temporary grief trail. */
+/** Shawarma pairing and the short-lived child birth event. */
 public final class FamilyService {
     private static final String PENDING_PLAYER_KEY = "dfcraftFamilyPendingPlayer";
     private static final String PENDING_EXPIRES_KEY = "dfcraftFamilyPendingExpiresAt";
     private static final String BIRTH_DUE_KEY = "dfcraftFamilyBirthDueAt";
     private static final String PARTNER_PLAYER_KEY = "dfcraftFamilyPartnerPlayer";
     private static final String ACTIVE_SON_KEY = "dfcraftFamilyActiveSon";
-    private static final String GRIEF_TICKS_KEY = "dfcraftFamilyGriefTicks";
-    private static final String WHITE_TRAIL_KEY = "karinaWhiteTrailLevel";
+    private static final String BIRTH_WAITING_NOTICE_KEY = "dfcraftFamilyBirthWaitingNotice";
     private static final String DEATH_HANDLED_KEY = "dfcraftSonDeathHandled";
     private static final int PAIRING_WINDOW_TICKS = 60 * 20;
     private static final int BIRTH_DELAY_TICKS = 5 * 20;
-    private static final int GRIEF_DURATION_TICKS = 60 * 20;
-    private static final DustParticleOptions GRIEF_DUST =
-        new DustParticleOptions(new Vector3f(0.16f, 0.42f, 1.0f), 1.35f);
 
     public FamilyService() { }
 
     static void companionFedShawarma(KarinaEntity companion, ServerPlayer player) {
-        if (player.isCreative() || player.isSpectator() || GreyWorld.inside(player) ||
+        if (player.isSpectator() || GreyWorld.inside(player) ||
             NazarArena.inside(player) || !(companion.level() instanceof ServerLevel level)) return;
 
         CompoundTag data = companion.getPersistentData();
@@ -57,7 +50,7 @@ public final class FamilyService {
 
     /** Called only after Minecraft confirms the player has actually eaten the shawarma. */
     static void playerAteShawarma(ServerPlayer player) {
-        if (player.isCreative() || player.isSpectator() || GreyWorld.inside(player) ||
+        if (player.isSpectator() || GreyWorld.inside(player) ||
             NazarArena.inside(player) || !(player.level() instanceof ServerLevel level)) return;
 
         long now = level.getGameTime();
@@ -76,13 +69,18 @@ public final class FamilyService {
                 selected = companion;
             }
         }
-        if (selected == null) return;
+        if (selected == null) {
+            player.displayClientMessage(Component.literal(
+                "Сначала угостите спутницу шаурмой, затем съешьте свою порцию в течение минуты рядом с ней."), true);
+            return;
+        }
 
         CompoundTag data = selected.getPersistentData();
         data.remove(PENDING_PLAYER_KEY);
         data.remove(PENDING_EXPIRES_KEY);
         data.putUUID(PARTNER_PLAYER_KEY, player.getUUID());
         data.putLong(BIRTH_DUE_KEY, now + BIRTH_DELAY_TICKS);
+        data.remove(BIRTH_WAITING_NOTICE_KEY);
         player.displayClientMessage(Component.literal("Шаурма принята. Через несколько секунд у " +
             selected.companionName() + " родится сын."), true);
     }
@@ -110,26 +108,27 @@ public final class FamilyService {
                 data.remove(BIRTH_DUE_KEY);
             } else if (!spawnSon(companion, level)) {
                 data.putLong(BIRTH_DUE_KEY, now + 20L);
+                notifyBirthWaiting(companion, level, data);
             }
         }
+    }
 
-        int griefTicks = data.getInt(GRIEF_TICKS_KEY);
-        if (griefTicks <= 0) return;
-        if (companion.tickCount % 5 == 0) emitGriefParticles(companion, level);
-        data.putInt(GRIEF_TICKS_KEY, griefTicks - 1);
+    private static void notifyBirthWaiting(KarinaEntity parent, ServerLevel level, CompoundTag data) {
+        if (data.getBoolean(BIRTH_WAITING_NOTICE_KEY)) return;
+        UUID playerId = data.hasUUID(PARTNER_PLAYER_KEY) ? data.getUUID(PARTNER_PLAYER_KEY) : null;
+        ServerPlayer player = playerId == null ? null : level.getServer().getPlayerList().getPlayer(playerId);
+        if (player == null) return;
+        data.putBoolean(BIRTH_WAITING_NOTICE_KEY, true);
+        player.displayClientMessage(Component.literal("Рождение задерживается: рядом с " +
+            parent.companionName() + " пока нет свободного места. Сын появится, когда место найдётся."), true);
     }
 
     private static boolean spawnSon(KarinaEntity parent, ServerLevel level) {
         SonEntity son = DFcraft.SON.get().create(level);
         if (son == null) return false;
-        BlockPos spawn = findChildSpawn(level, parent.blockPosition());
-        if (spawn == null) {
-            son.discard();
-            return false;
-        }
         son.setParent(parent);
-        son.moveTo(spawn.getX() + 0.5, spawn.getY(), spawn.getZ() + 0.5, parent.getYRot(), 0.0f);
-        if (!level.noCollision(son) || !level.addFreshEntity(son)) {
+        if (findChildSpawn(level, parent.blockPosition(), son, parent.getYRot()) == null ||
+            !level.addFreshEntity(son)) {
             son.discard();
             return false;
         }
@@ -138,6 +137,7 @@ public final class FamilyService {
         UUID parentPlayer = data.hasUUID(PARTNER_PLAYER_KEY) ? data.getUUID(PARTNER_PLAYER_KEY) : null;
         data.putUUID(ACTIVE_SON_KEY, son.getUUID());
         data.remove(BIRTH_DUE_KEY);
+        data.remove(BIRTH_WAITING_NOTICE_KEY);
         if (parentPlayer != null) {
             ServerPlayer player = level.getServer().getPlayerList().getPlayer(parentPlayer);
             if (player != null) player.displayClientMessage(Component.literal(
@@ -148,20 +148,32 @@ public final class FamilyService {
         return true;
     }
 
-    private static BlockPos findChildSpawn(ServerLevel level, BlockPos origin) {
-        int[] verticalOffsets = {0, 1, -1, 2, -2};
+    private static BlockPos findChildSpawn(ServerLevel level, BlockPos origin, SonEntity son, float yaw) {
+        int[] verticalOffsets = {0, 1, -1, 2, -2, 3, -3, 4, -4};
+        for (int radius = 1; radius <= 8; radius++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
+                    for (int dy : verticalOffsets) {
+                        BlockPos pos = origin.offset(dx, dy, dz);
+                        if (!isOpenChildSpace(level, pos) || !level.getBlockState(pos.below()).blocksMotion()) continue;
+                        if (canPlaceSonAt(level, son, pos, yaw)) return pos.immutable();
+                    }
+                }
+            }
+        }
+
+        // Do not suppress a completed birth just because the companion is in a cave,
+        // on a ledge, or above a non-solid floor. If needed, use an open nearby cell.
+        // Check each candidate for entity collisions so one occupied spot cannot block retries.
         for (int radius = 1; radius <= 4; radius++) {
             for (int dx = -radius; dx <= radius; dx++) {
                 for (int dz = -radius; dz <= radius; dz++) {
                     if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
                     for (int dy : verticalOffsets) {
                         BlockPos pos = origin.offset(dx, dy, dz);
-                        if (pos.getY() <= level.getMinBuildHeight() || pos.getY() + 1 >= level.getMaxBuildHeight() ||
-                            !level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) ||
-                            !level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above()) ||
-                            !level.getFluidState(pos).isEmpty() || !level.getFluidState(pos.above()).isEmpty() ||
-                            !level.getBlockState(pos.below()).blocksMotion()) continue;
-                        return pos.immutable();
+                        if (isOpenChildSpace(level, pos) && canPlaceSonAt(level, son, pos, yaw))
+                            return pos.immutable();
                     }
                 }
             }
@@ -169,15 +181,16 @@ public final class FamilyService {
         return null;
     }
 
-    private static void emitGriefParticles(KarinaEntity companion, ServerLevel level) {
-        double x = companion.getX();
-        double y = companion.getY();
-        double z = companion.getZ();
-        level.sendParticles(GRIEF_DUST, x, y + 0.85, z, 8, 0.48, 0.65, 0.48, 0.018);
-        level.sendParticles(ParticleTypes.DRIPPING_WATER, x, y + 1.8, z,
-            7, 0.62, 0.45, 0.62, 0.025);
-        level.sendParticles(ParticleTypes.SPLASH, x, y + 0.15, z,
-            2, 0.45, 0.08, 0.45, 0.015);
+    private static boolean canPlaceSonAt(ServerLevel level, SonEntity son, BlockPos pos, float yaw) {
+        son.moveTo(pos.getX() + 0.5, pos.getY(), pos.getZ() + 0.5, yaw, 0.0f);
+        return level.noCollision(son);
+    }
+
+    private static boolean isOpenChildSpace(ServerLevel level, BlockPos pos) {
+        return pos.getY() > level.getMinBuildHeight() && pos.getY() + 1 < level.getMaxBuildHeight() &&
+            level.hasChunkAt(pos) && level.getWorldBorder().isWithinBounds(pos) &&
+            level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above()) &&
+            level.getFluidState(pos).isEmpty() && level.getFluidState(pos.above()).isEmpty();
     }
 
     @SubscribeEvent
@@ -198,19 +211,12 @@ public final class FamilyService {
         if (data.hasUUID(ACTIVE_SON_KEY) && data.getUUID(ACTIVE_SON_KEY).equals(son.getUUID()))
             data.remove(ACTIVE_SON_KEY);
         data.remove(BIRTH_DUE_KEY);
-        data.putInt(GRIEF_TICKS_KEY, GRIEF_DURATION_TICKS);
-        data.putInt(WHITE_TRAIL_KEY, Math.max(1, data.getInt(WHITE_TRAIL_KEY)));
-        if (son.tickCount > 0) {
-            level.sendParticles(GRIEF_DUST, parent.getX(), parent.getY() + 0.9, parent.getZ(),
-                36, 0.8, 0.7, 0.8, 0.05);
-        }
-
         UUID partnerId = data.hasUUID(PARTNER_PLAYER_KEY) ? data.getUUID(PARTNER_PLAYER_KEY) : null;
         data.remove(PARTNER_PLAYER_KEY);
         if (partnerId != null) {
             ServerPlayer player = level.getServer().getPlayerList().getPlayer(partnerId);
             if (player != null) player.displayClientMessage(Component.literal(parent.companionName() +
-                " потеряла сына. Синие частицы и дождь останутся на минуту; её белый след сохранится."), false);
+                " потеряла сына."), false);
         }
     }
 }

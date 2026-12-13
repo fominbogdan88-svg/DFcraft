@@ -21,6 +21,7 @@ import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.DataLine;
 import javax.sound.sampled.SourceDataLine;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -31,8 +32,11 @@ import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /** Client-side local TikTok and YouTube player. Video files stay on the player's computer. */
@@ -47,6 +51,14 @@ public final class VideoFeed {
     private static final int FOOTER_HEIGHT = 24;
     private static final int MIN_REWARD_DURATION_MS = 250;
     private static final long MAX_REWARD_DURATION_MS = Duration.ofHours(24).toMillis();
+    private static final int MAX_FFMPEG_PROBE_OUTPUT_BYTES = 64 * 1024;
+    private static final Pattern FFMPEG_DURATION = Pattern.compile("(?m)^\\s*Duration:\\s*(\\d+):(\\d{2}):(\\d{2}(?:\\.\\d+)?)");
+    private static final Pattern FFMPEG_VIDEO_STREAM = Pattern.compile("(?i)\\bVideo:");
+    private static final Pattern FFMPEG_AUDIO_STREAM = Pattern.compile("(?i)\\bAudio:");
+    private static final Set<String> VIDEO_EXTENSIONS = Set.of("3g2", "3gp", "amv", "asf", "avi", "divx", "dv",
+        "f4v", "flv", "gif", "ivf", "m1v", "m2ts", "m2v", "m4v", "mjpeg", "mkv", "mov", "mp4",
+        "mpe", "mpeg", "mpg", "mts", "mxf", "nut", "ogv", "qt", "rm", "rmvb", "roq", "ts", "vob",
+        "webm", "wmv", "y4m", "yuv");
     private static final ResourceLocation NAZAR_ARENA = ResourceLocation.fromNamespaceAndPath(DFcraft.ID, "nazar_arena");
     private static final ResourceLocation GREY_PIT = ResourceLocation.fromNamespaceAndPath(DFcraft.ID, "grey_pit");
     private static final ResourceLocation LEGACY_GREY_WORLD = ResourceLocation.fromNamespaceAndPath(DFcraft.ID, "grey_world");
@@ -113,6 +125,14 @@ public final class VideoFeed {
         YOUTUBE.mouse(event);
     }
 
+    static boolean isVideoFile(Path path) {
+        if (!Files.isRegularFile(path)) return false;
+        String name = path.getFileName().toString().toLowerCase(Locale.ROOT);
+        int extensionStart = name.lastIndexOf('.');
+        return !name.startsWith(".") && extensionStart >= 0 &&
+            VIDEO_EXTENSIONS.contains(name.substring(extensionStart + 1));
+    }
+
     private static final class Player {
 
         private Player(FeedMode mode) {
@@ -128,6 +148,7 @@ public final class VideoFeed {
         private final Object PROCESS_LOCK = new Object();
 
         private volatile boolean active;
+        private volatile boolean ffprobeAvailable;
         private volatile boolean skipRequested;
         private volatile int generation;
         private volatile String lastError = "";
@@ -170,10 +191,11 @@ public final class VideoFeed {
             Path folder = mc.gameDirectory.toPath().resolve("config").resolve("dfcraft").resolve(folderName);
             List<Path> videos;
             try {
-                Files.createDirectories(folder);
+                if (mode == FeedMode.TIKTOK) BundledVideos.installAll(folder);
+                else BundledVideos.installYouTubeDefault(folder);
                 videos = findVideos(folder);
             } catch (IOException exception) {
-                lastError = "Не удалось прочитать папку config/dfcraft/" + folderName + ".";
+                lastError = "Не удалось подготовить видео в config/dfcraft/" + folderName + ".";
                 return false;
             }
             if (videos.isEmpty()) {
@@ -181,10 +203,12 @@ public final class VideoFeed {
                     (mode == FeedMode.TIKTOK ? "TikTok" : "YouTube") + " ещё раз.";
                 return false;
             }
-            if (!commandAvailable("ffmpeg") || !commandAvailable("ffprobe")) {
-                lastError = "Установите FFmpeg (ffmpeg и ffprobe) и добавьте его в PATH.";
+            if (!MediaTools.commandAvailable("ffmpeg")) {
+                lastError = MediaTools.installHint(false);
                 return false;
             }
+            // ffmpeg can also read duration and stream metadata, so ffprobe is optional.
+            ffprobeAvailable = MediaTools.commandAvailable("ffprobe");
             if (mode == FeedMode.TIKTOK && PhoneClientState.get().views() >= 40) {
                 lastError = "Лента больше не радует. Проверьте сообщения OCTOPUS.";
                 return false;
@@ -248,35 +272,9 @@ public final class VideoFeed {
 
         private List<Path> findVideos(Path folder) throws IOException {
             try (Stream<Path> paths = Files.walk(folder)) {
-                return paths.filter(Files::isRegularFile)
-                    .filter(path -> !path.getFileName().toString().startsWith("."))
+                return paths.filter(VideoFeed::isVideoFile)
                     .sorted(Comparator.comparing(path -> path.toString().toLowerCase(Locale.ROOT)))
                     .toList();
-            }
-        }
-
-        private String executable(String tool) {
-            String override = System.getProperty("dfcraft." + tool);
-            if (override != null && !override.isBlank()) return override;
-            return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win") ? tool + ".exe" : tool;
-        }
-
-        private boolean commandAvailable(String tool) {
-            Process process = null;
-            try {
-                process = new ProcessBuilder(executable(tool), "-version")
-                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                    .redirectError(ProcessBuilder.Redirect.DISCARD)
-                    .start();
-                if (!process.waitFor(4, TimeUnit.SECONDS)) {
-                    process.destroyForcibly();
-                    return false;
-                }
-                return process.exitValue() == 0;
-            } catch (IOException | InterruptedException exception) {
-                if (exception instanceof InterruptedException) Thread.currentThread().interrupt();
-                if (process != null) process.destroyForcibly();
-                return false;
             }
         }
 
@@ -390,7 +388,20 @@ public final class VideoFeed {
         }
 
         private ProbeInfo probe(int run, Path file) throws IOException, InterruptedException {
-            Process process = new ProcessBuilder(executable("ffprobe"), "-v", "error",
+            if (!isCurrent(run) || skipRequested) return null;
+            if (ffprobeAvailable) {
+                try {
+                    ProbeInfo info = probeWithFfprobe(run, file);
+                    if (info != null || !isCurrent(run) || skipRequested) return info;
+                } catch (IOException exception) {
+                    ffprobeAvailable = false;
+                }
+            }
+            return probeWithFfmpeg(run, file);
+        }
+
+        private ProbeInfo probeWithFfprobe(int run, Path file) throws IOException, InterruptedException {
+            Process process = new ProcessBuilder(MediaTools.executable("ffprobe"), "-v", "error",
                 "-show_entries", "format=duration:stream=codec_type,duration",
                 "-of", "default=noprint_wrappers=0:nokey=0", file.toString())
                 .redirectError(ProcessBuilder.Redirect.DISCARD)
@@ -456,13 +467,69 @@ public final class VideoFeed {
             }
         }
 
+        /** ffmpeg prints container duration and stream types when probed without an output target. */
+        private ProbeInfo probeWithFfmpeg(int run, Path file) throws IOException, InterruptedException {
+            Process process = new ProcessBuilder(MediaTools.executable("ffmpeg"), "-nostdin", "-hide_banner",
+                "-i", file.toString())
+                .redirectErrorStream(true)
+                .start();
+            synchronized (PROCESS_LOCK) {
+                if (!isCurrent(run) || skipRequested) {
+                    process.destroyForcibly();
+                    return null;
+                }
+                probeProcess = process;
+            }
+
+            ByteArrayOutputStream captured = new ByteArrayOutputStream();
+            Thread outputReader = new Thread(() -> {
+                byte[] buffer = new byte[4096];
+                try (InputStream stream = process.getInputStream()) {
+                    int count;
+                    while ((count = stream.read(buffer)) >= 0) {
+                        int remaining = MAX_FFMPEG_PROBE_OUTPUT_BYTES - captured.size();
+                        if (remaining > 0) captured.write(buffer, 0, Math.min(count, remaining));
+                    }
+                } catch (IOException ignored) { }
+            }, "DFcraft-video-probe-output");
+            outputReader.setDaemon(true);
+            try {
+                outputReader.start();
+                if (!process.waitFor(20, TimeUnit.SECONDS)) {
+                    process.destroyForcibly();
+                    return null;
+                }
+                outputReader.join(1_000L);
+                if (outputReader.isAlive() || !isCurrent(run) || skipRequested) return null;
+
+                String output = captured.toString(StandardCharsets.UTF_8);
+                Matcher duration = FFMPEG_DURATION.matcher(output);
+                if (!duration.find() || !FFMPEG_VIDEO_STREAM.matcher(output).find()) return null;
+                double totalSeconds;
+                try {
+                    totalSeconds = Double.parseDouble(duration.group(1)) * 3_600.0 +
+                        Integer.parseInt(duration.group(2)) * 60.0 + Double.parseDouble(duration.group(3));
+                } catch (NumberFormatException exception) {
+                    return null;
+                }
+                if (!Double.isFinite(totalSeconds) || totalSeconds <= 0.0 ||
+                    totalSeconds * 1_000.0 > MAX_REWARD_DURATION_MS) return null;
+                return new ProbeInfo(Math.round(totalSeconds * 1_000.0),
+                    FFMPEG_AUDIO_STREAM.matcher(output).find());
+            } finally {
+                clearProbeReference(process);
+                closeProcess(process);
+                if (outputReader.isAlive()) outputReader.join(250L);
+            }
+        }
+
         private ClipResult playClip(int run, Path file, ProbeInfo probe) throws IOException, InterruptedException {
             Process video = null;
             Process audio = null;
             Thread audioThread = null;
             long clip = CLIP_SEQUENCE.incrementAndGet();
             try {
-                List<String> videoCommand = List.of(executable("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
+                List<String> videoCommand = List.of(MediaTools.executable("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
                     "-re", "-i", file.toString(), "-map", "0:v:0", "-an", "-sn", "-dn", "-vf",
                     "fps=" + VIDEO_FPS + ",scale=" + FRAME_WIDTH + ":" + FRAME_HEIGHT +
                         ":force_original_aspect_ratio=decrease,pad=" + FRAME_WIDTH + ":" + FRAME_HEIGHT +
@@ -474,7 +541,7 @@ public final class VideoFeed {
                 if (!attachProcess(run, video, true)) return skipRequested ? ClipResult.SKIPPED : ClipResult.STOPPED;
 
                 if (probe.hasAudio()) {
-                    List<String> audioCommand = List.of(executable("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
+                    List<String> audioCommand = List.of(MediaTools.executable("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
                         "-re", "-i", file.toString(), "-map", "0:a:0", "-vn", "-sn", "-dn", "-ac", "2", "-ar", "44100",
                         "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1");
                     try {

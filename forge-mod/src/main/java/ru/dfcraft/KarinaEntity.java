@@ -1,7 +1,6 @@
 package ru.dfcraft;
 
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -40,8 +39,6 @@ public class KarinaEntity extends PathfinderMob {
     private static final String FOLLOW_KEY = "karinaFollowTarget";
     private static final String FOOD_CLOCK_KEY = "karinaFoodClock";
     private static final String SHOUT_COOLDOWN_KEY = "karinaShoutCooldown";
-    private static final String WHITE_TRAIL_KEY = "karinaWhiteTrailLevel";
-    private static final int MAX_WHITE_TRAIL_LEVEL = 8;
     private static final net.minecraft.network.syncher.EntityDataAccessor<Integer> FOOD =
         net.minecraft.network.syncher.SynchedEntityData.defineId(KarinaEntity.class,
             net.minecraft.network.syncher.EntityDataSerializers.INT);
@@ -79,14 +76,10 @@ public class KarinaEntity extends PathfinderMob {
     public UUID followTarget() { return followTarget; }
     protected String companionName() { return "Карина"; }
 
-    int respondToProteinSignal(ServerPlayer player) {
+    void respondToProteinSignal(ServerPlayer player) {
         loadPersistentState();
         setFollowTarget(player.getUUID());
         setSitting(false);
-        int next = Math.min(MAX_WHITE_TRAIL_LEVEL,
-            Math.max(0, getPersistentData().getInt(WHITE_TRAIL_KEY)) + 1);
-        getPersistentData().putInt(WHITE_TRAIL_KEY, next);
-        return next;
     }
 
     void setFollowTarget(UUID target) {
@@ -207,38 +200,12 @@ public class KarinaEntity extends PathfinderMob {
         loadPersistentState();
         tickFood();
         FamilyService.tickCompanion(this);
-        emitWhiteTrail(server);
         if (isSitting()) {
             getNavigation().stop();
             setDeltaMovement(0.0, onGround() ? 0.0 : getDeltaMovement().y, 0.0);
             return;
         }
         tickFollowing(server);
-    }
-
-    private void emitWhiteTrail(ServerLevel server) {
-        int intensity = Math.clamp(getPersistentData().getInt(WHITE_TRAIL_KEY), 0, MAX_WHITE_TRAIL_LEVEL);
-        if (intensity <= 0) return;
-        int interval = Math.max(2, 10 - intensity);
-        if (tickCount % interval != 0) return;
-
-        Vec3 motion = getDeltaMovement();
-        double horizontal = Math.hypot(motion.x, motion.z);
-        double backX, backZ;
-        if (horizontal > 1.0e-4) {
-            backX = -motion.x / horizontal;
-            backZ = -motion.z / horizontal;
-        } else {
-            double yaw = Math.toRadians(getYRot());
-            backX = Math.sin(yaw);
-            backZ = -Math.cos(yaw);
-        }
-        double x = getX() + backX * 0.5;
-        double z = getZ() + backZ * 0.5;
-        server.sendParticles(ParticleTypes.WHITE_ASH, x, getY() + 0.2, z,
-            2 + intensity * 2, 0.14, 0.08, 0.14, 0.018);
-        server.sendParticles(ParticleTypes.END_ROD, x, getY() + 0.32, z,
-            Math.max(1, intensity / 2), 0.08, 0.12, 0.08, 0.006);
     }
 
     private void tickFood() {

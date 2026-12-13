@@ -3,6 +3,7 @@ package ru.dfcraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.player.PlayerEvent;
@@ -98,9 +99,10 @@ public final class MomoTaxiService {
             return 0;
         }
 
-        BlockPos destination = findSafeSurface(level, x, z, 0);
+        BlockPos destination = findNonLavaLanding(level, x, z, 4);
         if (destination == null) {
-            DFcraft.taxiReply(player, "В столбце X=" + x + ", Z=" + z + " нет безопасной точки для высадки.");
+            DFcraft.taxiReply(player, "Не удалось найти точку высадки без лавы у X=" + x + ", Z=" + z +
+                " и в радиусе 4 блоков. В лаву такси не высаживает.");
             return 0;
         }
         Vec3 look = player.getLookAngle();
@@ -148,6 +150,33 @@ public final class MomoTaxiService {
         taxi.cancelRide(player);
         PhoneNetwork.sync(player);
         return 1;
+    }
+
+    /** Pick the requested height (or nearest non-lava column) without requiring a safe/solid floor. */
+    static BlockPos findNonLavaLanding(ServerLevel level, int centerX, int centerZ, int radius) {
+        for (int ring = 0; ring <= radius; ring++) {
+            for (int dx = -ring; dx <= ring; dx++) {
+                for (int dz = -ring; dz <= ring; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != ring) continue;
+                    int x = centerX + dx;
+                    int z = centerZ + dz;
+                    BlockPos borderProbe = new BlockPos(x, level.getMinBuildHeight(), z);
+                    if (!level.getWorldBorder().isWithinBounds(borderProbe)) continue;
+                    level.getChunk(x >> 4, z >> 4);
+                    int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+                    if (y <= level.getMinBuildHeight()) y = level.getMinBuildHeight() + 1;
+                    if (y + 1 >= level.getMaxBuildHeight()) continue;
+                    BlockPos feet = new BlockPos(x, y, z);
+                    if (isLava(level, feet.below()) || isLava(level, feet) || isLava(level, feet.above())) continue;
+                    return feet;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean isLava(ServerLevel level, BlockPos pos) {
+        return level.getBlockState(pos).is(Blocks.LAVA) || level.getBlockState(pos).is(Blocks.LAVA_CAULDRON);
     }
 
     static BlockPos findSafeSurface(ServerLevel level, int centerX, int centerZ, int radius) {

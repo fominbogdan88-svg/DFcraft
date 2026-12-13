@@ -90,16 +90,21 @@ public final class NazarArena {
         say(p, "Вы в офисе OCTOPUS. Во второй фазе отключите три экрана, в третьей — центральный.");
         return true;
     }
-    static int start(ServerPlayer p) { return start(p, false, false); }
-    static int startFromMamo(ServerPlayer p) { return start(p, false, true); }
+    static int start(ServerPlayer p) { return start(p, false, false, false); }
+    static int startFromMamo(ServerPlayer p) { return start(p, false, true, false); }
+    static int startForTesting(ServerPlayer p) { return start(p, false, false, true); }
 
     private static int start(ServerPlayer p, boolean automatic, boolean forcedByMamo) {
+        return start(p, automatic, forcedByMamo, false);
+    }
+
+    private static int start(ServerPlayer p, boolean automatic, boolean forcedByMamo, boolean testing) {
         CompoundTag s = DFcraft.state(p);
-        if (!forcedByMamo && s.getInt("addiction") < REQUIRED_ADDICTION) {
+        if (!testing && !forcedByMamo && s.getInt("addiction") < REQUIRED_ADDICTION) {
             if (!automatic) say(p, "Для встречи нужна зависимость не ниже " + REQUIRED_ADDICTION + "%.");
             return 0;
         }
-        if (!forcedByMamo && !automatic && !s.getBoolean("nazarAutoEncountered")) {
+        if (!testing && !forcedByMamo && !automatic && !s.getBoolean("nazarAutoEncountered")) {
             say(p, "Первая встреча начнётся автоматически после минуты в обычном мире.");
             return 0;
         }

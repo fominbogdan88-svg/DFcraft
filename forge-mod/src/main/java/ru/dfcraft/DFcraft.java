@@ -95,7 +95,12 @@ public final class DFcraft {
     private static final int DANILA_POD_ADDICTION_BASE = 8;
     private static final String SHAWARMA_SHIELD_MARKER = "dfcraftTemporaryShawarmaShield";
     private static final int SHAWARMA_SHIELD_DURATION_TICKS = 80;
+    // A lightweight successful call costs 10 g, separate from the 20 g shawarma recipe; failures cost nothing.
+    private static final int KARINA_SIGNAL_PROTEIN_COST_GRAMS = 10;
     private static final int HAPPINESS_BAR_MAX_SECONDS = 300;
+    private static final int PROTEIN_OVERLOAD_DURATION_TICKS = 120 * 20;
+    private static final int PROTEIN_OVERLOAD_WARNING_TICKS = 30 * 20;
+    private static final float PROTEIN_OVERLOAD_EXPLOSION_POWER = 12.0f;
     private static final int DOUBLE_WHOPPER_SPAM_LIMIT = 8;
     private static final long DOUBLE_WHOPPER_SPAM_WINDOW_MS = 30_000L;
     private static final long DOUBLE_WHOPPER_MUTE_MS = 600_000L;
@@ -168,28 +173,7 @@ public final class DFcraft {
             .title(Component.translatable("itemGroup.dfcraft"))
             .icon(() -> new ItemStack(BANANA.get()))
             .displayItems((parameters, output) -> {
-                output.accept(OCTOPUS_BANNER_ITEM.get());
-                output.accept(NAZAR_BADGE.get());
-                output.accept(PHONE.get());
-                output.accept(PHONE_GROWN_1.get());
-                output.accept(PHONE_GROWN_2.get());
-                output.accept(PHONE_GROWN_3.get());
-                output.accept(SPARK.get());
-                output.accept(WAVE.get());
-                output.accept(BLACK.get());
-                output.accept(NAZAR_POD.get());
-                output.accept(DANILA_POD.get());
-                output.accept(SHAWARMA.get());
-                output.accept(BANANA.get());
-                output.accept(SURGE_PICKAXE.get());
-                output.accept(SURGE_AXE.get());
-                output.accept(SURGE_SHOVEL.get());
-                output.accept(SURGE_HOE.get());
-                output.accept(SURGE_SWORD.get());
-                output.accept(SURGE_NETHERITE_PICKAXE.get());
-                output.accept(SURGE_NETHERITE_AXE.get());
-                output.accept(SURGE_NETHERITE_SHOVEL.get());
-                output.accept(SURGE_NETHERITE_SWORD.get());
+                for (Item item : userFacingCustomItems()) output.accept(item);
             }).build());
     private static final Map<UUID, ServerBossEvent> bars = new HashMap<>();
     private static final Map<UUID, ServerBossEvent> addictionBars = new HashMap<>();
@@ -229,6 +213,14 @@ public final class DFcraft {
         event.put(MOMO.get(), KarinaEntity.attributes().build());
         event.put(SON.get(), SonEntity.attributes().build());
         event.put(MAMO.get(), MamoEntity.attributes().build());
+    }
+
+    static List<Item> userFacingCustomItems() {
+        // Phone-growth entries are render-only overlays. Surge tools need owner data;
+        // the legacy hoe has no phone option, so raw stacks are excluded as well.
+        return List.of(OCTOPUS_BANNER_ITEM.get(), NAZAR_BADGE.get(), PHONE.get(),
+            SPARK.get(), WAVE.get(), BLACK.get(), NAZAR_POD.get(), DANILA_POD.get(),
+            SHAWARMA.get(), BANANA.get());
     }
 
     static CompoundTag state(ServerPlayer p) {
@@ -1131,9 +1123,15 @@ public final class DFcraft {
         dependency.setProgress(Math.clamp(s.getInt("addiction") / 100f, 0f, 1f));
     }
 
+    @SubscribeEvent public void startTrackingPlayerWidth(PlayerEvent.StartTracking event) {
+        if (event.getEntity() instanceof ServerPlayer viewer && event.getTarget() instanceof ServerPlayer target)
+            PhoneNetwork.sendPotassiumWidthToTracker(viewer, target);
+    }
+
     @SubscribeEvent public void login(PlayerEvent.PlayerLoggedInEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer p)) return;
         CompoundTag s = state(p);
+        s.remove("potassiumWidthSyncedMg");
         stopTikTokFeed(s);
         stopYouTubePlayback(s);
         expireDanilaPod(p, s, false);
@@ -1253,7 +1251,9 @@ public final class DFcraft {
         }
         ServerBossEvent dependency = addictionBars.get(id);
         if (dependency != null) dependency.removeAllPlayers();
-        updateAddictionBar(p, state(p));
+        CompoundTag s = state(p);
+        s.remove("potassiumWidthSyncedMg");
+        updateAddictionBar(p, s);
         PhoneNetwork.sync(p);
     }
 
@@ -1299,14 +1299,15 @@ public final class DFcraft {
             return 0;
         }
 
-        int trailLevel = seated.respondToProteinSignal(player);
+        if (!NutritionSystem.spendProtein(player, KARINA_SIGNAL_PROTEIN_COST_GRAMS)) {
+            player.displayClientMessage(Component.literal("Для сигнала нужно " + KARINA_SIGNAL_PROTEIN_COST_GRAMS + " г белка."), true);
+            return 0;
+        }
+        seated.respondToProteinSignal(player);
         s.putLong("karinaProteinSignalReadyAtMs", now + 1_000L);
         player.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 40, 0, false, false, false));
-        level.sendParticles(ParticleTypes.WHITE_ASH, player.getX(), player.getY() + 1.0, player.getZ(),
-            120, 1.0, 0.9, 1.0, 0.055);
-        level.sendParticles(ParticleTypes.END_ROD, player.getX(), player.getY() + 1.0, player.getZ(),
-            36, 0.75, 0.8, 0.75, 0.025);
-        player.displayClientMessage(Component.literal(seated.companionName() + " встала и следует за вами. Белый след: " + trailLevel + "/8."), true);
+        player.displayClientMessage(Component.literal(seated.companionName() + " встала и следует за вами. Потрачено " +
+            KARINA_SIGNAL_PROTEIN_COST_GRAMS + " г белка; осталось " + NutritionSystem.proteinGrams(s) + " г."), true);
         PhoneNetwork.sync(player);
         return 1;
     }
@@ -1347,10 +1348,11 @@ public final class DFcraft {
 
     // The finish event is fired after actual consumption, not when eating starts.
     @SubscribeEvent public void food(LivingEntityUseItemEvent.Finish event) {
-        if (!(event.getEntity() instanceof ServerPlayer p) || p.isCreative() || p.isSpectator()) return;
+        if (!(event.getEntity() instanceof ServerPlayer p) || p.isSpectator()) return;
         if (!event.getItem().has(DataComponents.FOOD)) return;
-        NutritionSystem.consume(p, event.getItem());
         if (event.getItem().is(SHAWARMA.get())) FamilyService.playerAteShawarma(p);
+        if (p.isCreative()) return;
+        NutritionSystem.consume(p, event.getItem());
         if (GreyWorld.inside(p)) return;
         CompoundTag s = state(p);
         if (s.getInt("foodCooldown") > 0) return;
@@ -1659,6 +1661,36 @@ public final class DFcraft {
             MobEffects.DAMAGE_RESISTANCE, MobEffects.NIGHT_VISION);
     }
 
+    private static boolean tickProteinOverload(ServerPlayer player, CompoundTag state) {
+        if (player.isCreative() || player.isSpectator() ||
+            NutritionSystem.proteinGrams(state) < NutritionSystem.MAX_PROTEIN_GRAMS) {
+            state.putInt("proteinExcessTicks", 0);
+            return false;
+        }
+
+        int elapsed = Math.max(0, state.getInt("proteinExcessTicks"));
+        if (elapsed == 0) {
+            player.sendSystemMessage(Component.literal(
+                "Избыток белка: снижайте запас ниже 200 г в течение двух минут, иначе произойдёт мощный взрыв."));
+        }
+        elapsed++;
+        if (elapsed == PROTEIN_OVERLOAD_DURATION_TICKS - PROTEIN_OVERLOAD_WARNING_TICKS) {
+            player.sendSystemMessage(Component.literal("До взрыва из-за избытка белка осталось 30 секунд."));
+        }
+        if (elapsed < PROTEIN_OVERLOAD_DURATION_TICKS) {
+            state.putInt("proteinExcessTicks", elapsed);
+            return false;
+        }
+
+        state.putInt("proteinExcessTicks", 0);
+        player.sendSystemMessage(Component.literal("Избыток белка достиг критического уровня!"));
+        ServerLevel level = (ServerLevel)player.level();
+        level.explode(player, player.getX(), player.getY() + player.getBbHeight() * 0.5, player.getZ(),
+            PROTEIN_OVERLOAD_EXPLOSION_POWER, Level.ExplosionInteraction.TNT);
+        if (!player.isDeadOrDying()) player.hurt(player.damageSources().generic(), 1_000.0f);
+        return true;
+    }
+
     private static void applyPotassiumScale(ServerPlayer player, CompoundTag state) {
         var scale = player.getAttribute(Attributes.SCALE);
         if (scale == null) return;
@@ -1669,6 +1701,15 @@ public final class DFcraft {
         }
         scale.addOrUpdateTransientModifier(new AttributeModifier(LOW_POTASSIUM_SCALE_MODIFIER,
             severity * 0.75, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
+    }
+
+    private static void applyPotassiumWidth(ServerPlayer player, CompoundTag state) {
+        int potassiumMg = NutritionSystem.potassiumMg(state);
+        PotassiumWidth.apply(player, potassiumMg);
+        if (!state.contains("potassiumWidthSyncedMg") || state.getInt("potassiumWidthSyncedMg") != potassiumMg) {
+            state.putInt("potassiumWidthSyncedMg", potassiumMg);
+            PhoneNetwork.broadcastPotassiumWidth(player, potassiumMg);
+        }
     }
 
     private static void applyDopamineEffects(ServerPlayer player, int dopamine) {
@@ -1706,9 +1747,11 @@ public final class DFcraft {
     @SubscribeEvent public void tick(TickEvent.PlayerTickEvent.Post event) {
         if (!(event.player instanceof ServerPlayer p)) return;
         CompoundTag s = state(p);
+        if (tickProteinOverload(p, s)) return;
         tickTemporaryShawarmaShield(p, s);
         emitShawarmaParticles(p);
         applyPotassiumScale(p, s);
+        applyPotassiumWidth(p, s);
         expireDanilaPod(p, s, true);
         applyHappinessEffects(p, s);
         applyNazarPodEffects(p, s);
@@ -2101,7 +2144,7 @@ public final class DFcraft {
 
     private static final class Shawarma extends Item {
         private Shawarma() {
-            super(new Item.Properties().food(new FoodProperties.Builder().nutrition(8).saturationModifier(0.8f).alwaysEat().build()));
+            super(new Item.Properties().food(new FoodProperties.Builder().nutrition(8).saturationModifier(0.8f).alwaysEdible().build()));
         }
         @Override public void appendHoverText(ItemStack stack, Item.TooltipContext context,
                                               List<Component> tooltip, TooltipFlag flag) {
@@ -2113,7 +2156,7 @@ public final class DFcraft {
     private static final class Banana extends Item {
         private Banana() {
             super(new Item.Properties().food(new FoodProperties.Builder()
-                .nutrition(20).saturationModifier(1.0f).alwaysEat().build()));
+                .nutrition(20).saturationModifier(1.0f).alwaysEdible().build()));
         }
         @Override public void appendHoverText(ItemStack stack, Item.TooltipContext context,
                                               List<Component> tooltip, TooltipFlag flag) {

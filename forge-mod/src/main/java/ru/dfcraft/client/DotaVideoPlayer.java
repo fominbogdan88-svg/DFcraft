@@ -37,10 +37,7 @@ public final class DotaVideoPlayer {
     private static final int FRAME_BYTES = FRAME_WIDTH * FRAME_HEIGHT * 4;
     private static final int VIDEO_FPS = 20;
     private static final ResourceLocation TEXTURE_ID = ResourceLocation.fromNamespaceAndPath(DFcraft.ID, "dota_replay_video");
-    private static final List<String> VIDEO_IDS = List.of(
-        "tiktok_video_7564137395197627659",
-        "tiktok_video_7556591345406627105"
-    );
+    private static final List<String> VIDEO_IDS = BundledVideos.CLIP_IDS;
     private static final AtomicLong FRAME_SEQUENCE = new AtomicLong();
     private static final Object FRAME_LOCK = new Object();
     private static final Object PROCESS_LOCK = new Object();
@@ -78,8 +75,8 @@ public final class DotaVideoPlayer {
             showNotice("Не найдены видео для повтора Dota в config/dfcraft/videos.");
             return;
         }
-        if (!commandAvailable()) {
-            showNotice("Для повтора Dota установите FFmpeg и добавьте ffmpeg в PATH.");
+        if (!MediaTools.commandAvailable("ffmpeg")) {
+            showNotice(MediaTools.installHint(false));
             return;
         }
 
@@ -97,8 +94,7 @@ public final class DotaVideoPlayer {
     private static List<Path> findListedClips(Path folder) throws IOException {
         if (!Files.isDirectory(folder)) return List.of();
         try (Stream<Path> files = Files.walk(folder)) {
-            List<Path> allFiles = files.filter(Files::isRegularFile)
-                .filter(path -> !path.getFileName().toString().startsWith("."))
+            List<Path> allFiles = files.filter(VideoFeed::isVideoFile)
                 .sorted(Comparator.comparing(path -> path.toString().toLowerCase(Locale.ROOT)))
                 .toList();
             List<Path> matches = new ArrayList<>(VIDEO_IDS.size());
@@ -113,45 +109,7 @@ public final class DotaVideoPlayer {
     }
 
     private static void installBundledClips(Path folder) throws IOException {
-        Files.createDirectories(folder);
-        for (String id : VIDEO_IDS) {
-            boolean alreadyInstalled;
-            try (Stream<Path> files = Files.walk(folder)) {
-                alreadyInstalled = files.filter(Files::isRegularFile)
-                    .map(path -> path.getFileName().toString().toLowerCase(Locale.ROOT))
-                    .anyMatch(name -> name.startsWith(id));
-            }
-            if (alreadyInstalled) continue;
-            String resourcePath = "/assets/dfcraft/videos/" + id + ".mp4";
-            try (InputStream input = DotaVideoPlayer.class.getResourceAsStream(resourcePath)) {
-                if (input != null) Files.copy(input, folder.resolve(id + ".mp4"));
-            }
-        }
-    }
-
-    private static String ffmpeg() {
-        String override = System.getProperty("dfcraft.ffmpeg");
-        if (override != null && !override.isBlank()) return override;
-        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win") ? "ffmpeg.exe" : "ffmpeg";
-    }
-
-    private static boolean commandAvailable() {
-        Process process = null;
-        try {
-            process = new ProcessBuilder(ffmpeg(), "-version")
-                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
-                .redirectError(ProcessBuilder.Redirect.DISCARD)
-                .start();
-            if (!process.waitFor(4, TimeUnit.SECONDS)) {
-                process.destroyForcibly();
-                return false;
-            }
-            return process.exitValue() == 0;
-        } catch (IOException | InterruptedException exception) {
-            if (exception instanceof InterruptedException) Thread.currentThread().interrupt();
-            if (process != null) process.destroyForcibly();
-            return false;
-        }
+        BundledVideos.installAll(folder);
     }
 
     private static void play(int run, Path file) {
@@ -160,8 +118,12 @@ public final class DotaVideoPlayer {
             if (!playClip(run, file)) notice = "Не удалось воспроизвести локальный повтор Dota.";
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
+        } catch (IOException exception) {
+            notice = MediaTools.commandAvailable("ffmpeg")
+                ? "Не удалось прочитать повтор Dota; проверьте файл и поддерживаемый FFmpeg формат."
+                : MediaTools.installHint(false);
         } catch (Exception exception) {
-            notice = "Ошибка воспроизведения повтора Dota.";
+            notice = "Не удалось воспроизвести повтор Dota; проверьте файл и поддержку его формата FFmpeg.";
         } finally {
             String finalNotice = notice;
             Minecraft.getInstance().execute(() -> {
@@ -179,7 +141,7 @@ public final class DotaVideoPlayer {
         Process audio = null;
         Thread audioThread = null;
         try {
-            List<String> videoCommand = List.of(ffmpeg(), "-nostdin", "-hide_banner", "-loglevel", "error",
+            List<String> videoCommand = List.of(MediaTools.executable("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
                 "-re", "-i", file.toString(), "-map", "0:v:0", "-an", "-sn", "-dn", "-vf",
                 "fps=" + VIDEO_FPS + ",scale=" + FRAME_WIDTH + ":" + FRAME_HEIGHT +
                     ":force_original_aspect_ratio=decrease,pad=" + FRAME_WIDTH + ":" + FRAME_HEIGHT +
@@ -190,7 +152,7 @@ public final class DotaVideoPlayer {
                 .start();
             if (!attachProcess(run, video, true)) return false;
 
-            List<String> audioCommand = List.of(ffmpeg(), "-nostdin", "-hide_banner", "-loglevel", "error",
+            List<String> audioCommand = List.of(MediaTools.executable("ffmpeg"), "-nostdin", "-hide_banner", "-loglevel", "error",
                 "-re", "-i", file.toString(), "-map", "0:a:0?", "-vn", "-sn", "-dn", "-ac", "2", "-ar", "44100",
                 "-c:a", "pcm_s16le", "-f", "s16le", "pipe:1");
             try {
