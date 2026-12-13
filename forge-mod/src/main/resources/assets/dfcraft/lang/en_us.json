@@ -1,5 +1,8 @@
 {
   "item.dfcraft.phone": "Phone",
+  "item.dfcraft.phone_grown_1": "Phone growth overlay — stage 1",
+  "item.dfcraft.phone_grown_2": "Phone growth overlay — stage 2",
+  "item.dfcraft.phone_grown_3": "Phone growth overlay — stage 3",
   "item.dfcraft.sugar_spark": "Spark Narcotic",
   "item.dfcraft.sugar_wave": "Wave Narcotic",
   "item.dfcraft.sugar_black": "Black Narcotic",
@@ -13,7 +16,7 @@
   "item.dfcraft.shawarma": "Chicken shawarma with cottage cheese sauce",
   "item.dfcraft.shawarma.tooltip": "In Survival, crafting costs 20 g of protein; a temporary main-hand shield and Darkness both last 4 seconds. White particles trail from the held item.",
   "item.dfcraft.banana": "Banana",
-  "item.dfcraft.banana.tooltip": "Fills hunger to the max and fills protein (200 g) and potassium (5,000 mg). 10% chance to drop on a successful hit to Karina.",
+  "item.dfcraft.banana.tooltip": "Fills hunger to the max and fills protein (200 g) and potassium (5,000 mg); maximum potassium narrows the player horizontally by 30%. 10% chance to drop on a successful hit to Karina.",
   "itemGroup.dfcraft": "DFcraft Items",
   "entity.dfcraft.mamo": "Mamo",
   "ui.dfcraft.di_aftermath": "Something's not right...",

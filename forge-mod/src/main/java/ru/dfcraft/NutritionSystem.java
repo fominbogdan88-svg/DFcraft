@@ -103,7 +103,9 @@ public final class NutritionSystem {
         initialize(state);
         int current = state.getInt(PROTEIN_KEY);
         if (current < grams) return false;
-        state.putInt(PROTEIN_KEY, current - grams);
+        int remaining = current - grams;
+        state.putInt(PROTEIN_KEY, remaining);
+        if (remaining < MAX_PROTEIN_GRAMS) state.putInt("proteinExcessTicks", 0);
         return true;
     }
 
@@ -111,6 +113,14 @@ public final class NutritionSystem {
     public static double lowPotassiumSeverity(int potassiumMg) {
         int safe = Math.clamp(potassiumMg, 0, MAX_POTASSIUM_MG);
         return Math.clamp((LOW_POTASSIUM_ONSET_MG - safe) / (double)LOW_POTASSIUM_ONSET_MG, 0.0, 1.0);
+    }
+
+    /** Horizontal player width multiplier: unchanged at the starting reserve, 30% narrower at the cap. */
+    public static double potassiumWidthScale(int potassiumMg) {
+        int safe = Math.clamp(potassiumMg, 0, MAX_POTASSIUM_MG);
+        double severity = Math.clamp((safe - INITIAL_POTASSIUM_MG) /
+            (double)(MAX_POTASSIUM_MG - INITIAL_POTASSIUM_MG), 0.0, 1.0);
+        return 1.0 - severity * 0.30;
     }
 
     /** Returns a profile for every item with Minecraft's food component, including modded foods. */
@@ -166,8 +176,10 @@ public final class NutritionSystem {
         CompoundTag state = DFcraft.state(player);
         initialize(state);
         // Protein never has a negative food modifier: meals may add it or leave it unchanged.
-        state.putInt(PROTEIN_KEY, Math.clamp(state.getInt(PROTEIN_KEY) + Math.max(0, profile.proteinGrams()),
-            0, MAX_PROTEIN_GRAMS));
+        int protein = Math.clamp(state.getInt(PROTEIN_KEY) + Math.max(0, profile.proteinGrams()),
+            0, MAX_PROTEIN_GRAMS);
+        state.putInt(PROTEIN_KEY, protein);
+        if (protein < MAX_PROTEIN_GRAMS) state.putInt("proteinExcessTicks", 0);
         state.putInt(POTASSIUM_KEY, Math.clamp(state.getInt(POTASSIUM_KEY) + profile.potassiumChangeMg(),
             0, MAX_POTASSIUM_MG));
     }

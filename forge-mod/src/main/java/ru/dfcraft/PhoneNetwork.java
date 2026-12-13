@@ -11,6 +11,7 @@ import net.minecraftforge.network.SimpleChannel;
 import ru.dfcraft.client.DotaVideoPlayer;
 import ru.dfcraft.client.LipstickAlert;
 import ru.dfcraft.client.PhoneClientState;
+import ru.dfcraft.client.PotassiumWidthClient;
 import ru.dfcraft.client.TrialScreen;
 
 /** Client UI requests are validated against server-side player state. */
@@ -20,6 +21,7 @@ public final class PhoneNetwork {
     public record DotaVideoCue(int preferredClip) { }
     public record ScreenAlert(int durationTicks) { }
     public record AftermathCue(int durationTicks) { }
+    public record PotassiumWidthSync(int entityId, int potassiumMg) { }
     public record State(int dopamine, String status, String session, int timer, int cooldown, int views,
                         int dotaChoice, int dotaStep, boolean dotaCompleted, String octopusChat,
                         String doubleWhopperChat, boolean spotifyActive, boolean spotifyPaused,
@@ -27,7 +29,7 @@ public final class PhoneNetwork {
                         boolean adultActive, int adultTimer, boolean taxiActive, int taxiX, int taxiZ,
                         int proteinGrams, int potassiumMg) { }
     private static final SimpleChannel CHANNEL = ChannelBuilder.named("dfcraft:phone")
-        .networkProtocolVersion(17).simpleChannel();
+        .networkProtocolVersion(18).simpleChannel();
     static {
         CHANNEL.messageBuilder(Action.class, NetworkDirection.PLAY_TO_SERVER)
             .encoder((msg, buf) -> { buf.writeUtf(msg.action(), 32); buf.writeUtf(msg.text(), 160); })
@@ -96,6 +98,12 @@ public final class PhoneNetwork {
                 else ru.dfcraft.client.DiAftermath.start(msg.durationTicks());
             }))
             .add();
+        CHANNEL.messageBuilder(PotassiumWidthSync.class, NetworkDirection.PLAY_TO_CLIENT)
+            .encoder((msg, buf) -> { buf.writeVarInt(msg.entityId()); buf.writeVarInt(msg.potassiumMg()); })
+            .decoder(buf -> new PotassiumWidthSync(buf.readVarInt(), buf.readVarInt()))
+            .consumerMainThread((msg, ctx) -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                () -> () -> PotassiumWidthClient.receive(msg.entityId(), msg.potassiumMg())))
+            .add();
         CHANNEL.build();
     }
     private PhoneNetwork() { }
@@ -106,6 +114,14 @@ public final class PhoneNetwork {
     }
     static void closeTrial(ServerPlayer p) {
         CHANNEL.send(new Trial(new String[]{"", "", "", "", ""}, "", true), PacketDistributor.PLAYER.with(p));
+    }
+    static void broadcastPotassiumWidth(ServerPlayer target, int potassiumMg) {
+        CHANNEL.send(new PotassiumWidthSync(target.getId(), potassiumMg),
+            PacketDistributor.TRACKING_ENTITY_AND_SELF.with(target));
+    }
+    static void sendPotassiumWidthToTracker(ServerPlayer viewer, ServerPlayer target) {
+        int potassiumMg = NutritionSystem.potassiumMg(DFcraft.state(target));
+        CHANNEL.send(new PotassiumWidthSync(target.getId(), potassiumMg), PacketDistributor.PLAYER.with(viewer));
     }
     static void cueDotaVideo(ServerPlayer p, int preferredClip) {
         CHANNEL.send(new DotaVideoCue(Math.floorMod(preferredClip, 2)), PacketDistributor.PLAYER.with(p));

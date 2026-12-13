@@ -113,7 +113,7 @@ public final class TestCommands {
     }
 
     private static int testKit(CommandSourceStack source, ServerPlayer player) {
-        var items = DFcraft.allCustomItems();
+        var items = DFcraft.userFacingCustomItems();
         for (Item item : items) give(player, item, 1);
         give(player, Items.WHEAT, 12);
         give(player, Items.BREAD, 12);

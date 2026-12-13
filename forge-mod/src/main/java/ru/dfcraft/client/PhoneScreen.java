@@ -114,12 +114,19 @@ public final class PhoneScreen extends Screen {
             button("Плюшки", x+103,y+82,87, () -> go("perks"));
             button("Spotify", x+10,y+107,87, () -> { spotifyMissing = false; go("spotify"); });
             button("OCTOPUS", x+103,y+107,87, () -> { send("octopus"); go("octopus"); });
-            if (stopSpotifyVisible)
-                button("Стоп", x+10,y+132,180, () -> send("spotify_stop"));
             var player = Minecraft.getInstance().player;
-            if (player != null && player.getGameProfile().getName().equals("wendis") &&
-                player.getUUID().toString().equals("ff3ada44-d065-39ef-b22b-bff5504b91e8"))
-                button("Управление", x+10,y+157,180, () -> go("admin"));
+            boolean showManagement = player != null && player.getGameProfile().getName().equals("wendis") &&
+                player.getUUID().toString().equals("ff3ada44-d065-39ef-b22b-bff5504b91e8");
+            if (!videoError.isEmpty()) {
+                button("×",x+170,y+132,20, () -> { videoError = ""; rebuildWidgets(); });
+            } else {
+                int extraY = y + 132;
+                if (stopSpotifyVisible) {
+                    button("Стоп",x+10,extraY,180, () -> send("spotify_stop"));
+                    extraY += 25;
+                }
+                if (showManagement) button("Управление",x+10,extraY,180, () -> go("admin"));
+            }
         } else {
             button(page.equals("taxi") ? "К чату" : "Назад", x+10,y+170,87,
                 () -> go(page.equals("taxi") ? "group" : "home"));
@@ -136,11 +143,11 @@ public final class PhoneScreen extends Screen {
                     button("Сбросить таймеры",x+10,y+126,180, () -> send("admin_reset"));
                 }
                 case "spotify" -> {
-                    spotifyToggle = button("Включить",x+10,y+55,180, () -> {
+                    spotifyToggle = button("Включить",x+10,y+66,180, () -> {
                         spotifyMissing = !SpotifyPlayer.available();
                         if (!spotifyMissing) SpotifyPlayer.toggle();
                     });
-                    button("Стоп",x+10,y+105,180, () -> send("spotify_stop"));
+                    button("Стоп",x+10,y+101,180, () -> send("spotify_stop"));
                 }
                 case "adult" -> {
                     button("Да",x+10,y+92,87, () -> { send("yes"); go("app"); });
@@ -151,16 +158,16 @@ public final class PhoneScreen extends Screen {
                     button("Другие герои",x+103,y+92,87, () -> send("dota_other"));
                 }
                 case "perks" -> {
-                    button("Кирка",x+10,y+62,87, () -> send("surge_pickaxe"));
-                    button("Топор",x+103,y+62,87, () -> send("surge_axe"));
-                    button("Лопата",x+10,y+87,87, () -> send("surge_shovel"));
-                    button("Меч",x+103,y+87,87, () -> send("surge_sword"));
+                    button("Кирка",x+10,y+68,87, () -> send("surge_pickaxe"));
+                    button("Топор",x+103,y+68,87, () -> send("surge_axe"));
+                    button("Лопата",x+10,y+93,87, () -> send("surge_shovel"));
+                    button("Меч",x+103,y+93,87, () -> send("surge_sword"));
                 }
                 case "octopus" -> {
-                    button("Магазин наркоты",x+10,y+107,180, () -> { send("shop"); go("shop"); });
-                    input = new EditBox(font,x+10,y+140,120,20,Component.literal("Сообщение OCTOPUS"));
+                    button("Магазин наркоты",x+10,y+100,180, () -> { send("shop"); go("shop"); });
+                    input = new EditBox(font,x+10,y+128,120,20,Component.literal("Сообщение OCTOPUS"));
                     input.setMaxLength(160); addRenderableWidget(input);
-                    button("→",x+135,y+140,55, () -> {
+                    button("→",x+135,y+128,55, () -> {
                         if (input != null && !input.getValue().isBlank()) {
                             PhoneNetwork.send("octo_message",input.getValue()); input.setValue("");
                         }
@@ -183,18 +190,24 @@ public final class PhoneScreen extends Screen {
                     button("Момо такси",x+10,y+138,180, () -> go("taxi"));
                 }
                 case "taxi" -> {
-                    taxiXField = new EditBox(font,x+29,y+67,62,20,Component.literal("X"));
-                    taxiZField = new EditBox(font,x+126,y+67,62,20,Component.literal("Z"));
-                    taxiXField.setMaxLength(9);
-                    taxiZField.setMaxLength(9);
-                    taxiXField.setFilter(PhoneScreen::validCoordinateInput);
-                    taxiZField.setFilter(PhoneScreen::validCoordinateInput);
-                    addRenderableWidget(taxiXField);
-                    addRenderableWidget(taxiZField);
-                    if (state.taxiActive())
-                        button("Отменить поездку",x+10,y+104,180, () -> send("taxi_cancel"));
-                    else
+                    if (state.taxiActive()) {
+                        button("Отменить поездку",x+10,y+70,180, () -> send("taxi_cancel"));
+                    } else {
+                        taxiXField = new EditBox(font,x+29,y+67,62,20,Component.literal("X"));
+                        taxiZField = new EditBox(font,x+126,y+67,62,20,Component.literal("Z"));
+                        taxiXField.setMaxLength(9);
+                        taxiZField.setMaxLength(9);
+                        taxiXField.setFilter(PhoneScreen::validCoordinateInput);
+                        taxiZField.setFilter(PhoneScreen::validCoordinateInput);
+                        var player = Minecraft.getInstance().player;
+                        if (player != null) {
+                            taxiXField.setValue(Integer.toString((int)Math.floor(player.getX())));
+                            taxiZField.setValue(Integer.toString((int)Math.floor(player.getZ())));
+                        }
+                        addRenderableWidget(taxiXField);
+                        addRenderableWidget(taxiZField);
                         button("Заказать поездку",x+10,y+104,180, this::sendTaxiRequest);
+                    }
                 }
             }
         }
@@ -276,14 +289,15 @@ public final class PhoneScreen extends Screen {
         g.fill(x+10,y+24,x+190,y+25,0xff6954a8);
         if (page.equals("home")) {
             if (!videoError.isEmpty()) {
-                g.fill(x+9,y+143,x+191,y+188,0xaa10172d);
-                g.drawWordWrap(font,Component.literal(videoError),x+13,y+147,174,0xffffa9c4);
+                g.fill(x+9,y+132,x+191,y+170,0xaa10172d);
+                g.fill(x+9,y+132,x+11,y+170,0xffff579f);
+                g.drawWordWrap(font,Component.literal(videoError),x+14,y+138,150,0xffffa9c4);
             }
         } else if (page.equals("group") || page.equals("octopus")) {
             boolean octopus = page.equals("octopus");
             boolean group = page.equals("group");
             if (group) g.drawString(font,"До +25 дофамина за сообщение",x+11,y+29,0xffffa8e8,false);
-            g.fill(x+9,y+(group ? 42 : 30),x+191,y+(group ? 99 : 135),0xff121d32);
+            g.fill(x+9,y+(group ? 42 : 30),x+191,y+(group ? 99 : 96),0xff121d32);
             String conversation = octopus ? state.octopusChat().replace("ОКТОПУС:", "OCTOPUS:") : state.doubleWhopperChat();
             var styled = Component.empty();
             for (String entry : conversation.split("\n", -1)) {
@@ -302,7 +316,7 @@ public final class PhoneScreen extends Screen {
                 octopus ? 0xffb7ffe6 : group ? 0xffffcef5 : 0xffdefbff,false);
             if (groupNotice) g.drawString(font,state.status(),x+13,y+101,0xffff7089,false);
             if (octopus && state.status().contains("Подождите"))
-                g.drawString(font,"Подождите немного",x+11,y+129,0xffffcbdd,false);
+                g.drawString(font,"Подождите немного",x+11,y+151,0xffffcbdd,false);
         } else {
             String info = switch (page) {
                 case "spotify" -> spotifyMissing ? "Треки не найдены." :
@@ -310,18 +324,27 @@ public final class PhoneScreen extends Screen {
                 case "adult" -> "Продолжить? Контент не показывается.";
                 case "perks" -> "От 85: выберите до двух предметов.";
                 case "taxi" -> state.taxiActive()
-                    ? "Момо такси бесплатно в пути к X=" + state.taxiX() + ", Z=" + state.taxiZ() + ". Можно выйти на ходу: отмените поездку."
-                    : "X/Z — абсолютные координаты. Поездка бесплатна и не ограничена расстоянием; высоту безопасной высадки такси выберет само.";
+                    ? "Маршрут: X=" + state.taxiX() + ", Z=" + state.taxiZ() + ". Бесплатно; отмена высадит у машины."
+                    : "Задайте абсолютные X/Z. Высота подбирается автоматически; опасная поверхность допустима, лава — нет.";
                 case "dota" -> state.session().equals("dota") ? (state.dotaCompleted() ? "ОГРМАГ выбран · " + state.timer() + " с" : "Выберите героя · " + state.timer() + " с") : "Пик не запущен.";
                 case "app" -> state.adultActive() ? "Осталось: " + state.adultTimer() + " с" : "Приложение завершено.";
                 default -> "";
             };
             g.drawWordWrap(font,Component.literal(info),x+10,y+32,180,0xffdefaff);
             if (page.equals("taxi")) {
-                g.drawString(font,"X",x+13,y+80,0xff68f3f2,false);
-                g.drawString(font,"Z",x+109,y+80,0xff68f3f2,false);
-                if (!state.status().isEmpty())
-                    g.drawWordWrap(font,Component.literal(state.status()),x+12,y+132,176,0xffffc9ec);
+                if (!state.taxiActive()) {
+                    g.drawString(font,"X",x+13,y+80,0xff68f3f2,false);
+                    g.drawString(font,"Z",x+109,y+80,0xff68f3f2,false);
+                }
+                int panelTop = y + 130;
+                g.fill(x+9,panelTop,x+191,y+166,0xaa10172d);
+                g.fill(x+9,panelTop,x+11,y+166,0xffe23dcb);
+                String taxiStatus = state.status().isBlank()
+                    ? (state.taxiActive() ? "Момо уже в пути." : "Введите пункт назначения и нажмите «Заказать поездку».")
+                    : state.status();
+                var statusLines = font.split(Component.literal(taxiStatus),168);
+                for (int i=0;i<Math.min(3,statusLines.size());i++)
+                    g.drawString(font,statusLines.get(i),x+14,panelTop+4+i*10,0xffffd5ee,false);
             }
             if (!state.status().isEmpty() && !page.equals("shop") && !page.equals("admin") &&
                 !page.equals("group") && !page.equals("octopus") && !page.equals("spotify") && !page.equals("taxi")) {

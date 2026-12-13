@@ -39,6 +39,7 @@ public final class MomoTaxiEntity extends PathfinderMob {
     private BlockPos waypoint = BlockPos.ZERO;
     private int pathRetries;
     private int parkedTicks;
+    private int lastLavaNoticeTick = -10_000;
     private double navigationSpeed = 1.35;
 
     public MomoTaxiEntity(EntityType<? extends PathfinderMob> type, Level level) {
@@ -117,14 +118,14 @@ public final class MomoTaxiEntity extends PathfinderMob {
             }
             pathRetries = 0;
             if (!selectNextWaypoint(server)) {
-                failTrip(passenger, "Не удалось продолжить маршрут. Такси завершило поездку безопасной высадкой.");
+                failTrip(passenger, "Не удалось продолжить маршрут. Момо ищет ближайшую высадку без лавы.");
                 return;
             }
         }
         if (getNavigation().isDone() && tickCount % 20 == 0) {
             if (++pathRetries > MAX_PATH_RETRIES || !navigateToWaypoint()) {
                 if (pathRetries >= MAX_PATH_RETRIES)
-                    failTrip(passenger, "На этом участке пути нет доступного маршрута. Такси высадит вас безопасно.");
+                    failTrip(passenger, "На этом участке пути нет маршрута. Момо высадит вас рядом с такси, но не в лаву.");
             }
         }
     }
@@ -171,28 +172,51 @@ public final class MomoTaxiEntity extends PathfinderMob {
     }
 
     private void arrive(ServerPlayer passenger) {
+        if (!(level() instanceof ServerLevel server)) return;
+        BlockPos landing = MomoTaxiService.findNonLavaLanding(server, destination.getX(), destination.getZ(), 4);
+        if (landing == null)
+            landing = MomoTaxiService.findNonLavaLanding(server, getBlockX(), getBlockZ(), 8);
+        if (landing == null) {
+            notifyLavaBlocked(passenger);
+            return; // Keep the passenger mounted; never eject them into a lava-filled area.
+        }
         getNavigation().stop();
         passenger.stopRiding();
-        passenger.teleportTo((ServerLevel)level(), destination.getX() + 0.5, destination.getY(),
-            destination.getZ() + 0.5, java.util.Set.of(), passenger.getYRot(), passenger.getXRot());
+        passenger.teleportTo(server, landing.getX() + 0.5, landing.getY(), landing.getZ() + 0.5,
+            java.util.Set.of(), passenger.getYRot(), passenger.getXRot());
         passenger.resetFallDistance();
         passenger.sendSystemMessage(Component.literal(
-            "Момо такси бесплатно доставило вас к X=" + destination.getX() + ", Z=" + destination.getZ() +
-                ". Высота выбрана автоматически."));
-        DFcraft.taxiReply(passenger, "Доставили бесплатно к X=" + destination.getX() + ", Z=" + destination.getZ() +
-            ". Высота подобрана автоматически.");
+            "Момо такси бесплатно доставило вас к X=" + landing.getX() + ", Z=" + landing.getZ() +
+                ". Высота выбрана автоматически; опасная поверхность допустима, лава — нет."));
+        DFcraft.taxiReply(passenger, "Доставили бесплатно к X=" + landing.getX() + ", Z=" + landing.getZ() +
+            ". Высота подобрана автоматически; лава исключена.");
         MomoTaxiService.forget(this);
         entityData.set(PHASE, PARKED);
         parkedTicks = 0;
     }
 
     private void failTrip(ServerPlayer passenger, String reason) {
+        if (!(level() instanceof ServerLevel server)) return;
+        BlockPos landing = MomoTaxiService.findNonLavaLanding(server, getBlockX(), getBlockZ(), 8);
+        if (landing == null) {
+            notifyLavaBlocked(passenger);
+            return; // Retry while the passenger remains protected inside the taxi.
+        }
         getNavigation().stop();
         passenger.stopRiding();
+        passenger.teleportTo(server, landing.getX() + 0.5, landing.getY(), landing.getZ() + 0.5,
+            java.util.Set.of(), passenger.getYRot(), passenger.getXRot());
         passenger.resetFallDistance();
         passenger.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 80, 0, true, false, false));
         DFcraft.taxiReply(passenger, reason);
         dismiss(null);
+    }
+
+    private void notifyLavaBlocked(ServerPlayer passenger) {
+        if (tickCount - lastLavaNoticeTick < 40) return;
+        lastLavaNoticeTick = tickCount;
+        DFcraft.taxiReply(passenger,
+            "Вокруг точки высадки лава. Момо не высадит вас туда и продолжит искать место без лавы.");
     }
 
     private void tickParked() {
@@ -200,7 +224,12 @@ public final class MomoTaxiEntity extends PathfinderMob {
     }
 
     public void cancelRide(ServerPlayer passenger) {
-        if (!isDriving() || !belongsTo(passenger)) return;
+        if (!isDriving() || !belongsTo(passenger) || !(level() instanceof ServerLevel server)) return;
+        BlockPos exit = MomoTaxiService.findNonLavaLanding(server, getBlockX(), getBlockZ(), 8);
+        if (exit == null) {
+            notifyLavaBlocked(passenger);
+            return;
+        }
         Vec3 momentum = getDeltaMovement();
         Vec3 forward = new Vec3(-Mth.sin(getYRot() * Mth.DEG_TO_RAD), 0.0,
             Mth.cos(getYRot() * Mth.DEG_TO_RAD));
@@ -208,6 +237,8 @@ public final class MomoTaxiEntity extends PathfinderMob {
         if (horizontal.lengthSqr() < 0.01) horizontal = forward.scale(0.28);
         else horizontal = horizontal.normalize().scale(0.32);
         passenger.stopRiding();
+        passenger.teleportTo(server, exit.getX() + 0.5, exit.getY(), exit.getZ() + 0.5,
+            java.util.Set.of(), passenger.getYRot(), passenger.getXRot());
         passenger.setDeltaMovement(horizontal.add(0.0, 0.18, 0.0));
         passenger.hurtMarked = true;
         passenger.resetFallDistance();
