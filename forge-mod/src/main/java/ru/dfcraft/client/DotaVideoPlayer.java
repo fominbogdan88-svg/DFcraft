@@ -24,7 +24,6 @@ import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
@@ -355,16 +354,10 @@ public final class DotaVideoPlayer {
         try { line.close(); } catch (Exception ignored) { }
     }
 
-    private static void startAudioOnClientThread(int run, BundledVideos.Clip clip) throws InterruptedException {
-        CountDownLatch latch = new CountDownLatch(1);
+    private static void startAudioOnClientThread(int run, BundledVideos.Clip clip) {
         Minecraft.getInstance().execute(() -> {
-            try {
-                if (isCurrent(run)) VIDEO_AUDIO.start(clip);
-            } finally {
-                latch.countDown();
-            }
+            if (isCurrent(run)) VIDEO_AUDIO.start(clip);
         });
-        latch.await(5, TimeUnit.SECONDS);
     }
 
     private static void sleepUntilFrame(int run, long deadline) throws InterruptedException {
@@ -445,7 +438,8 @@ public final class DotaVideoPlayer {
             int videoHeight = Math.max(1, Math.round(FRAME_HEIGHT * scale));
             int x = (width - videoWidth) / 2;
             int y = (height - videoHeight) / 2;
-            graphics.blit(TEXTURE_ID, x, y, 0, 0, videoWidth, videoHeight, FRAME_WIDTH, FRAME_HEIGHT);
+            graphics.blit(TEXTURE_ID, x, y, videoWidth, videoHeight,
+                0.0f, 0.0f, FRAME_WIDTH, FRAME_HEIGHT, FRAME_WIDTH, FRAME_HEIGHT);
         } else {
             graphics.drawCenteredString(mc.font, "Загрузка повтора Dota…", width / 2, height / 2 - 4, 0xffeeeeee);
         }
@@ -495,7 +489,8 @@ public final class DotaVideoPlayer {
             return;
         }
         boolean hasPhone = mc.player.getInventory().items.stream().anyMatch(stack -> stack.is(DFcraft.PHONE.get())) ||
-            mc.player.getOffhandItem().is(DFcraft.PHONE.get());
+            mc.player.getOffhandItem().is(DFcraft.PHONE.get()) ||
+            mc.player.containerMenu.getCarried().is(DFcraft.PHONE.get());
         if (!hasPhone) stop();
     }
 }

@@ -77,8 +77,10 @@ public final class MomoTaxiEntity extends PathfinderMob {
             NutritionSystem.potassiumMg(state));
         double multiplier = dopamineBoost * potassiumPenalty;
         var movement = getAttribute(Attributes.MOVEMENT_SPEED);
+        // Apply the dopamine/potassium multiplier once to the movement attribute;
+        // the PathNavigation speed argument is a separate relative modifier.
         if (movement != null) movement.setBaseValue(0.38 * multiplier);
-        navigationSpeed = 1.35 * multiplier;
+        navigationSpeed = 1.35;
     }
 
     public boolean belongsTo(ServerPlayer player) {

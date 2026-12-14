@@ -34,7 +34,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.regex.Matcher;
@@ -445,7 +444,7 @@ public final class VideoFeed {
                     frame = null;
                     if (!published) return ClipResult.STOPPED;
                     if (decodedFrames == 0) {
-                        if (!startAudioOnClientThread(run, clipToken, clip)) audioNotice = "Звук недоступен";
+                        startAudioOnClientThread(run, clipToken, clip);
                         currentStartedAt = System.currentTimeMillis();
                         currentDurationMs = clip.durationMs();
                         status = "Сейчас играет";
@@ -478,18 +477,11 @@ public final class VideoFeed {
             }
         }
 
-        private boolean startAudioOnClientThread(int run, long clipToken, BundledVideos.Clip clip)
-            throws InterruptedException {
-            CountDownLatch latch = new CountDownLatch(1);
-            boolean[] started = { false };
+        private void startAudioOnClientThread(int run, long clipToken, BundledVideos.Clip clip) {
             Minecraft.getInstance().execute(() -> {
-                try {
-                    if (isCurrentClip(run, clipToken) && !skipRequested) started[0] = videoAudio.start(clip);
-                } finally {
-                    latch.countDown();
-                }
+                if (!isCurrentClip(run, clipToken) || skipRequested) return;
+                if (!videoAudio.start(clip)) audioNotice = "Звук недоступен";
             });
-            return latch.await(5, TimeUnit.SECONDS) && started[0];
         }
 
         private void stopAudioForClip(int run, long clipToken) {
@@ -929,7 +921,8 @@ public final class VideoFeed {
                 return;
             }
             boolean hasPhone = mc.player.getInventory().items.stream().anyMatch(stack -> stack.is(DFcraft.PHONE.get())) ||
-                mc.player.getOffhandItem().is(DFcraft.PHONE.get());
+                mc.player.getOffhandItem().is(DFcraft.PHONE.get()) ||
+                mc.player.containerMenu.getCarried().is(DFcraft.PHONE.get());
             if (!hasPhone || (mode == FeedMode.TIKTOK && PhoneClientState.get().views() >= 40)) close();
         }
 
@@ -970,7 +963,8 @@ public final class VideoFeed {
             int videoX = x + 2;
             int videoY = y + HEADER_HEIGHT;
             if (texture != null && latestFrame != null) {
-                graphics.blit(textureId, videoX, videoY, 0, 0, videoWidth, videoHeight, FRAME_WIDTH, FRAME_HEIGHT);
+                graphics.blit(textureId, videoX, videoY, videoWidth, videoHeight,
+                    0.0f, 0.0f, FRAME_WIDTH, FRAME_HEIGHT, FRAME_WIDTH, FRAME_HEIGHT);
             } else {
                 graphics.fill(videoX, videoY, videoX + videoWidth, videoY + videoHeight, 0xff080b14);
                 graphics.drawCenteredString(mc.font, status.isBlank() ? "Подготовка видео…" : status,
