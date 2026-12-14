@@ -247,7 +247,7 @@ public final class DFcraft {
 
     static boolean hasPhone(ServerPlayer player) {
         for (ItemStack stack : player.getInventory().items) if (stack.is(PHONE.get())) return true;
-        return player.getOffhandItem().is(PHONE.get());
+        return player.getOffhandItem().is(PHONE.get()) || player.containerMenu.getCarried().is(PHONE.get());
     }
 
     private static void menu(ServerPlayer p) {
@@ -329,7 +329,7 @@ public final class DFcraft {
         return credited;
     }
 
-    /** YouTube's steady gain is also halved, while preserving fractional progress. */
+    /** YouTube grants half a base point for each full second watched, before tolerance. */
     private static int addYouTubeDopamine(CompoundTag s) {
         return addToleratedDopamine(s, "youtube", 1, 1, 2);
     }
@@ -593,7 +593,7 @@ public final class DFcraft {
         clearYouTubeVideo(s);
         s.putBoolean("youtubeClipStarted", false);
         s.putBoolean("youtubeActive", true);
-        message(p, "YouTube открыт. Начисляется до +1 дофамина за каждую полную секунду просмотра.");
+        message(p, "YouTube открыт. Начисляется до +0,5 базового дофамина за каждую полную секунду просмотра.");
     }
 
     private static void beginYouTubeVideo(ServerPlayer p, CompoundTag s, String durationText) {
@@ -639,7 +639,7 @@ public final class DFcraft {
         int rewardedSeconds = Math.clamp(s.getInt("youtubeVideoRewardedSeconds"), 0, maximumSeconds);
         while (rewardedSeconds < fullSeconds) {
             if (!s.getBoolean("freedom") && !s.getBoolean("diBargain"))
-                addYouTubeDopamine(s); // One base point per full second before addiction/tolerance scaling.
+                addYouTubeDopamine(s); // One half-base point per full second before addiction/tolerance scaling.
             rewardedSeconds++;
         }
         s.putInt("youtubeVideoRewardedSeconds", rewardedSeconds);
@@ -2207,13 +2207,20 @@ public final class DFcraft {
             if (level.isClientSide() || !(entity instanceof ServerPlayer player)) return;
             CompoundTag data = danilaPodData(stack);
             CompoundTag s = state(player);
-            long expiresAt = data.getLong(DANILA_POD_EXPIRY_TAG);
-            boolean valid = data.hasUUID(DANILA_POD_OWNER_TAG) && player.getUUID().equals(data.getUUID(DANILA_POD_OWNER_TAG)) &&
+            long itemExpiry = data.getLong(DANILA_POD_EXPIRY_TAG);
+            long issuedExpiry = s.getLong(DANILA_POD_EXPIRY_STATE);
+            boolean ownedIssue = data.hasUUID(DANILA_POD_OWNER_TAG) &&
+                player.getUUID().equals(data.getUUID(DANILA_POD_OWNER_TAG)) &&
                 data.hasUUID(DANILA_POD_TOKEN_TAG) && s.hasUUID(DANILA_POD_TOKEN_STATE) &&
-                data.getUUID(DANILA_POD_TOKEN_TAG).equals(s.getUUID(DANILA_POD_TOKEN_STATE)) &&
-                expiresAt == s.getLong(DANILA_POD_EXPIRY_STATE) && expiresAt > System.currentTimeMillis();
-            if (!valid) {
+                data.getUUID(DANILA_POD_TOKEN_TAG).equals(s.getUUID(DANILA_POD_TOKEN_STATE));
+            if (!ownedIssue || issuedExpiry <= System.currentTimeMillis()) {
                 stack.shrink(stack.getCount());
+                player.getInventory().setChanged();
+            } else if (itemExpiry != issuedExpiry) {
+                // Player persistent state is the source of truth. Repair a mismatched
+                // item-side expiry rather than silently deleting the only valid copy.
+                CustomData.update(DataComponents.CUSTOM_DATA, stack,
+                    tag -> tag.putLong(DANILA_POD_EXPIRY_TAG, issuedExpiry));
                 player.getInventory().setChanged();
             }
         }

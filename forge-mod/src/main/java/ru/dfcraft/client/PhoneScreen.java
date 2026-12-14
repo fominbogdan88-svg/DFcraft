@@ -254,7 +254,8 @@ public final class PhoneScreen extends Screen {
         super.tick();
         var mc = Minecraft.getInstance();
         boolean hasPhone = mc.player != null && (mc.player.getInventory().items.stream()
-            .anyMatch(stack -> stack.is(DFcraft.PHONE.get())) || mc.player.getOffhandItem().is(DFcraft.PHONE.get()));
+            .anyMatch(stack -> stack.is(DFcraft.PHONE.get())) || mc.player.getOffhandItem().is(DFcraft.PHONE.get()) ||
+            mc.player.containerMenu.getCarried().is(DFcraft.PHONE.get()));
         if (phoneDisabled(mc) || !hasPhone) {
             mc.setScreen(null);
             return;

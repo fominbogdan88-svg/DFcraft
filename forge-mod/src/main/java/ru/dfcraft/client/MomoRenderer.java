@@ -49,6 +49,11 @@ public final class MomoRenderer extends MobRenderer<MomoEntity, PlayerModel<Momo
             rightArm.xRot = -0.62831855f;
             leftArm.yRot = -0.08f;
             rightArm.yRot = 0.08f;
+            // Keep skin overlays aligned after applying the custom seated limb pose.
+            leftPants.copyFrom(leftLeg);
+            rightPants.copyFrom(rightLeg);
+            leftSleeve.copyFrom(leftArm);
+            rightSleeve.copyFrom(rightArm);
         }
     }
 }

@@ -3,6 +3,7 @@ package ru.dfcraft;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
@@ -32,12 +33,20 @@ public final class PhoneLock {
         for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
             if (inventory.getItem(slot).is(DFcraft.PHONE.get())) inventory.setItem(slot, ItemStack.EMPTY);
         }
+        // Clear the offhand explicitly as well so the freedom ending cannot leave a phone there.
+        if (player.getOffhandItem().is(DFcraft.PHONE.get()))
+            player.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
         if (player.containerMenu.getCarried().is(DFcraft.PHONE.get()))
             player.containerMenu.setCarried(ItemStack.EMPTY);
         state.remove("lockedPhoneRecovery");
         state.remove("lockedPhoneSlot");
         state.remove(HELD_PHONE_RECOVERY);
         state.remove(HELD_PHONE_SLOT);
+        // Also clear the persistent growth lock here so legacy freedom saves cannot
+        // revive a stale locked-slot state on the next player tick.
+        state.putInt("phoneGrowStage", 0);
+        state.putInt("phoneGrowTimer", 0);
+        state.putInt("phoneGrowDirection", 0);
         inventory.setChanged();
         player.containerMenu.broadcastFullState();
     }
